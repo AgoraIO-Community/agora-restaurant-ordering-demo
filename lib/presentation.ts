@@ -59,7 +59,7 @@ export const presentation: ScenarioPresentation = {
         "path": "lib/presentation.ts"
       }
     ],
-    "createCommand": "cd agora-restaurant-ordering-demo",
+    "createCommand": "npx agora-restaurant-ordering-demo@latest my-app\ncd my-app",
     "testRequest": "I'd like a large Garden Pizza delivered to Copley Square."
   }
 };
