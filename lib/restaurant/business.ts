@@ -194,14 +194,18 @@ function findTables(token: string, args: Args) {
     state.tableOptions = [];
     state.tableProposal = undefined;
   });
-  const date = text(args.date, 'local date');
   const partySize = quantity(args.partySize, 'Party size', 6);
-  const time = args.time == null ? undefined : text(args.time, 'local time');
+  const time = args.time == null || args.time === '' ? undefined : text(args.time, 'local time');
   const now = localFormatter.format(new Date(Date.now())).replace(' ', 'T');
-  const lastDate = localFormatter.format(new Date(Date.now() + 28 * 86_400_000)).slice(0, 10);
-  const parsed = new Date(date + 'T12:00:00Z');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(+parsed) ||
-    parsed.toISOString().slice(0, 10) !== date || date < now.slice(0, 10) || date > lastDate) {
+  const today = now.slice(0, 10);
+  const date = args.date == null || args.date === ''
+    ? (time === 'now' ? today : undefined)
+    : text(args.date, 'local date');
+  const firstDay = new Date((date ?? today) + 'T12:00:00Z');
+  const lastDay = new Date(today + 'T12:00:00Z');
+  lastDay.setUTCDate(lastDay.getUTCDate() + 28);
+  if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(+firstDay) ||
+    firstDay.toISOString().slice(0, 10) !== date || date < today || firstDay > lastDay)) {
     throw new RestaurantProblem('invalid_date', 'Choose a Boston date within the next 28 days.');
   }
   if (time && time !== 'now' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
@@ -209,19 +213,30 @@ function findTables(token: string, args: Args) {
   }
 
   return requireUpdate(token, state => {
-    const immediate = time === 'now' && date === now.slice(0, 10);
+    const immediate = time === 'now' && date === today;
     const current = immediate ? currentSeating(now) : undefined;
     const byPreference = time && time !== 'now' ? [...seatings].sort((a, b) =>
       Math.abs(minuteOfDay(a) - minuteOfDay(time)) - Math.abs(minuteOfDay(b) - minuteOfDay(time))) : seatings;
-    const slots = byPreference.map(seating => ({ startsAt: date + 'T' + seating, partySize }))
-      .filter(slot => slot.startsAt > now && tableFor(slot));
-    const walkIn = current ? { startsAt: date + 'T' + current, partySize } : undefined;
-    const requested = walkIn && tableFor(walkIn) ? walkIn : slots.find(slot => slot.startsAt === date + 'T' + time);
+    const slots: TableOption[] = [];
+    const endDay = date ? firstDay : lastDay;
+    const day = new Date(firstDay);
+    while (day <= endDay && slots.length < 3) {
+      const localDate = day.toISOString().slice(0, 10);
+      for (const seating of byPreference) {
+        const slot = { startsAt: localDate + 'T' + seating, partySize };
+        if (slot.startsAt > now && tableFor(slot)) slots.push(slot);
+      }
+      day.setUTCDate(day.getUTCDate() + 1);
+    }
+    const walkIn = current ? { startsAt: today + 'T' + current, partySize } : undefined;
+    const requested = walkIn && tableFor(walkIn) ? walkIn
+      : date && time ? slots.find(slot => slot.startsAt === date + 'T' + time) : undefined;
     state.tableOptions = slots.slice(0, 3);
     state.tableProposal = requested
       ? { ...requested, id: randomBytes(12).toString('hex'), ...(requested === walkIn ? { immediate: true } : {}) }
       : undefined;
-    return { options: state.tableOptions, proposal: state.tableProposal, timeZone: restaurant.timeZone };
+    const availability = requested ? 'exact_time' : slots.length ? 'options' : 'no_availability';
+    return { availability, options: state.tableOptions, proposal: state.tableProposal, timeZone: restaurant.timeZone };
   });
 }
 

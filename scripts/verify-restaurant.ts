@@ -93,6 +93,32 @@ async function verifyDineIn() {
   }
 }
 
+async function verifyFlexibleTableSearch() {
+  const originalNow = Date.now;
+  Date.now = () => Date.parse('2026-12-03T17:00:00Z');
+  try {
+    const session = createRestaurantSession();
+    const date = '2026-12-04';
+    const exact = await call(session, 'findTables', { date, time: '18:30', partySize: 4 });
+    assert.equal(exact.availability, 'exact_time');
+    assert.equal(exact.proposal.startsAt, date + 'T18:30');
+    const nearby = await call(session, 'findTables', { date, time: '17:30', partySize: 4 });
+    assert.equal(nearby.availability, 'options');
+    assert.equal(nearby.proposal, undefined);
+    assert.equal(nearby.options[0].startsAt, date + 'T17:00');
+    const flexible = await call(session, 'findTables', { partySize: 4 });
+    assert.equal(flexible.availability, 'options');
+    assert.ok(flexible.options.length > 0);
+    assert.ok(flexible.options.every((slot: { partySize: number }) => slot.partySize === 4));
+    const chosen = await call(session, 'findTables', { date, time: '17:00', partySize: 4 });
+    const { reservation } = await call(session, 'reserveTable', { proposalId: chosen.proposal.id });
+    assert.match(reservation.number, /^NPT-/);
+    assert.equal((await snapshotFor(session.readToken)).reservations[0].number, reservation.number);
+  } finally {
+    Date.now = originalNow;
+  }
+}
+
 async function main() {
   const realNow = Date.now;
   Date.now = () => Date.parse('2026-11-26T12:05:00Z');
@@ -109,6 +135,7 @@ async function main() {
     Date.now = realNow;
   }
   await verifyDineIn();
+  await verifyFlexibleTableSearch();
   await verifyRejectedOrExpiredRequests();
   const a = createRestaurantSession();
   const b = createRestaurantSession();

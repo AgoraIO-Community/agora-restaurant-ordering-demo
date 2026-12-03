@@ -25,9 +25,11 @@ const definitions: ToolDefinition[] = [
   ['placeOrder', 'Submit the current quote after the customer explicitly agrees to the read-back.', {
     quoteId: string,
   }, ['quoteId']],
-  ['findTables', 'Find seating by Boston date (YYYY-MM-DD), requested time (HH:mm or now), and party size. Once the caller chooses a time, look up that exact time to get the proposal ID.', {
-    date: string, time: string, partySize: integer,
-  }, ['date', 'partySize']],
+  ['findTables', 'Find available tables or nearby alternatives. If the caller is flexible about the date, omit it to search upcoming dates. Use returned options when the exact time has no proposal.', {
+    date: { type: 'string', description: 'Boston date as YYYY-MM-DD. Omit for flexible dates.' },
+    time: { type: 'string', description: 'Boston time as HH:mm, or now for immediate seating. Omit for all times.' },
+    partySize: integer,
+  }, ['partySize']],
   ['reserveTable', 'Book a table only after the customer explicitly agrees in a later turn to the available time and party size you read back. A request to check availability calls findTables.', {
     proposalId: string,
   }, ['proposalId']],
