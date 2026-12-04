@@ -110,9 +110,28 @@ async function verifyFlexibleTableSearch() {
     assert.equal(flexible.availability, 'options');
     assert.ok(flexible.options.length > 0);
     assert.ok(flexible.options.every((slot: { partySize: number }) => slot.partySize === 4));
-    const chosen = await call(session, 'findTables', { date, time: '17:00', partySize: 4 });
-    const { reservation } = await call(session, 'reserveTable', { proposalId: chosen.proposal.id });
+    await call(session, 'findTables', { date, time: '17:30', partySize: 4 });
+    const selected = { startsAt: date + 'T18:30', partySize: 4 };
+    const recovery = await call(session, 'reserveTable', { proposalId: exact.proposal.id, ...selected });
+    assert.equal(recovery.code, 'stale_proposal');
+    assert.equal(recovery.recovery.proposal.startsAt, selected.startsAt);
+    assert.notEqual(recovery.recovery.proposal.id, exact.proposal.id);
+    let state = await snapshotFor(session.readToken);
+    assert.equal(state.tableProposal?.id, recovery.recovery.proposal.id);
+    assert.equal(state.reservations.length, 0);
+
+    const updatedSelection = { startsAt: date + 'T17:00', partySize: 4 };
+    const changed = await call(session, 'reserveTable', { proposalId: recovery.recovery.proposal.id, ...updatedSelection });
+    assert.equal(changed.code, 'stale_proposal');
+    assert.equal(changed.recovery.proposal.startsAt, updatedSelection.startsAt);
+    state = await snapshotFor(session.readToken);
+    assert.equal(state.reservations.length, 0);
+    const restored = await call(session, 'reserveTable', { proposalId: changed.recovery.proposal.id, ...selected });
+    assert.equal(restored.code, 'stale_proposal');
+    assert.equal(restored.recovery.proposal.startsAt, selected.startsAt);
+    const { reservation } = await call(session, 'reserveTable', { proposalId: restored.recovery.proposal.id, ...selected });
     assert.match(reservation.number, /^NPT-/);
+    assert.equal(reservation.slot.startsAt, selected.startsAt);
     assert.equal((await snapshotFor(session.readToken)).reservations[0].number, reservation.number);
   } finally {
     Date.now = originalNow;

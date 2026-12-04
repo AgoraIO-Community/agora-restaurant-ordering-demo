@@ -30,9 +30,11 @@ const definitions: ToolDefinition[] = [
     time: { type: 'string', description: 'Boston time as HH:mm, or now for immediate seating. Omit for all times.' },
     partySize: integer,
   }, ['partySize']],
-  ['reserveTable', 'Book a table only after the customer explicitly agrees in a later turn to the available time and party size you read back. A request to check availability calls findTables.', {
-    proposalId: string,
-  }, ['proposalId']],
+  ['reserveTable', 'Book a table after explicit confirmation in a later turn. Selecting or changing to an alternative first requires findTables for that exact time.', {
+    proposalId: { type: 'string', description: 'ID of the exact proposal read back to the caller' },
+    startsAt: { type: 'string', description: 'Boston YYYY-MM-DDTHH:mm from the proposal the caller confirmed' },
+    partySize: integer,
+  }, ['proposalId', 'startsAt', 'partySize']],
 ];
 
 export function getScenarioTools(origin?: string, token?: string): LlmTool[] {
