@@ -2,10 +2,17 @@ import { randomBytes } from 'node:crypto';
 import { SCENARIO_KNOWLEDGE as restaurant } from '../scenario-knowledge';
 import { restaurantRouteProvider } from './routes';
 import { bookTable, isTableBooked, sessionForToken, updateRestaurantSession } from './store';
-import type { CartLine, RestaurantState, TableOption } from './types';
+import type { CartLine, RestaurantState, TableOption, TableProposal } from './types';
+
+interface TableSearchResult {
+  availability: 'exact_time' | 'options' | 'no_availability';
+  options: TableOption[];
+  proposal?: TableProposal;
+  timeZone: string;
+}
 
 export class RestaurantProblem extends Error {
-  constructor(readonly code: string, message: string) { super(message); }
+  constructor(readonly code: string, message: string, readonly recovery?: TableSearchResult) { super(message); }
 }
 
 const tables = [
@@ -188,20 +195,24 @@ function currentSeating(localNow: string) {
   return seatings.findLast(seating => minuteOfDay(seating) <= minute);
 }
 
-function findTables(token: string, args: Args) {
+function findTables(token: string, args: Args): TableSearchResult {
   // Supersede the previous search even when the new request fails validation.
   requireUpdate(token, state => {
     state.tableOptions = [];
     state.tableProposal = undefined;
   });
-  const date = text(args.date, 'local date');
   const partySize = quantity(args.partySize, 'Party size', 6);
-  const time = args.time == null ? undefined : text(args.time, 'local time');
+  const time = args.time == null || args.time === '' ? undefined : text(args.time, 'local time');
   const now = localFormatter.format(new Date(Date.now())).replace(' ', 'T');
-  const lastDate = localFormatter.format(new Date(Date.now() + 28 * 86_400_000)).slice(0, 10);
-  const parsed = new Date(date + 'T12:00:00Z');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(+parsed) ||
-    parsed.toISOString().slice(0, 10) !== date || date < now.slice(0, 10) || date > lastDate) {
+  const today = now.slice(0, 10);
+  const date = args.date == null || args.date === ''
+    ? (time === 'now' ? today : undefined)
+    : text(args.date, 'local date');
+  const firstDay = new Date((date ?? today) + 'T12:00:00Z');
+  const lastDay = new Date(today + 'T12:00:00Z');
+  lastDay.setUTCDate(lastDay.getUTCDate() + 28);
+  if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(+firstDay) ||
+    firstDay.toISOString().slice(0, 10) !== date || date < today || firstDay > lastDay)) {
     throw new RestaurantProblem('invalid_date', 'Choose a Boston date within the next 28 days.');
   }
   if (time && time !== 'now' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
@@ -209,19 +220,75 @@ function findTables(token: string, args: Args) {
   }
 
   return requireUpdate(token, state => {
-    const immediate = time === 'now' && date === now.slice(0, 10);
+    const immediate = time === 'now' && date === today;
     const current = immediate ? currentSeating(now) : undefined;
     const byPreference = time && time !== 'now' ? [...seatings].sort((a, b) =>
       Math.abs(minuteOfDay(a) - minuteOfDay(time)) - Math.abs(minuteOfDay(b) - minuteOfDay(time))) : seatings;
-    const slots = byPreference.map(seating => ({ startsAt: date + 'T' + seating, partySize }))
-      .filter(slot => slot.startsAt > now && tableFor(slot));
-    const walkIn = current ? { startsAt: date + 'T' + current, partySize } : undefined;
-    const requested = walkIn && tableFor(walkIn) ? walkIn : slots.find(slot => slot.startsAt === date + 'T' + time);
+    const slots: TableOption[] = [];
+    const endDay = date ? firstDay : lastDay;
+    const day = new Date(firstDay);
+    while (day <= endDay && slots.length < 3) {
+      const localDate = day.toISOString().slice(0, 10);
+      for (const seating of byPreference) {
+        const slot = { startsAt: localDate + 'T' + seating, partySize };
+        if (slot.startsAt > now && tableFor(slot)) slots.push(slot);
+      }
+      day.setUTCDate(day.getUTCDate() + 1);
+    }
+    const walkIn = current ? { startsAt: today + 'T' + current, partySize } : undefined;
+    const requested = walkIn && tableFor(walkIn) ? walkIn
+      : date && time ? slots.find(slot => slot.startsAt === date + 'T' + time) : undefined;
     state.tableOptions = slots.slice(0, 3);
     state.tableProposal = requested
       ? { ...requested, id: randomBytes(12).toString('hex'), ...(requested === walkIn ? { immediate: true } : {}) }
       : undefined;
-    return { options: state.tableOptions, proposal: state.tableProposal, timeZone: restaurant.timeZone };
+    const availability = requested ? 'exact_time' : slots.length ? 'options' : 'no_availability';
+    return { availability, options: state.tableOptions, proposal: state.tableProposal, timeZone: restaurant.timeZone };
+  });
+}
+
+function reserveTable(token: string, state: RestaurantState, args: Args) {
+  const proposalId = text(args.proposalId, 'table proposal ID');
+  const hasSelection = args.startsAt !== undefined || args.partySize !== undefined;
+  let selection: TableOption | undefined;
+  if (hasSelection) {
+    const startsAt = text(args.startsAt, 'Boston seating date and time');
+    const partySize = quantity(args.partySize, 'Party size', 6);
+    if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(startsAt)) {
+      throw new RestaurantProblem('invalid_time', 'Provide the selected Boston date and time as YYYY-MM-DDTHH:mm.');
+    }
+    selection = { startsAt, partySize };
+  }
+
+  const repeat = state.reservations.find(reservation => reservation.slot.id === proposalId);
+  if (repeat && (!selection || (repeat.slot.startsAt === selection.startsAt && repeat.slot.partySize === selection.partySize))) {
+    return { reservation: repeat };
+  }
+  const slot = state.tableProposal;
+  const now = localFormatter.format(new Date(Date.now())).replace(' ', 'T');
+  const currentSlot = now.slice(0, 10) + 'T' + currentSeating(now);
+  const validSlot = slot && (slot.immediate ? slot.startsAt === currentSlot : slot.startsAt > now);
+  const matchesSelection = !selection || (slot?.startsAt === selection.startsAt && slot.partySize === selection.partySize);
+  if (!slot || slot.id !== proposalId || !validSlot || !matchesSelection) {
+    const recovery = selection && findTables(token, {
+      date: selection.startsAt.slice(0, 10),
+      time: slot?.immediate && slot.startsAt === selection.startsAt ? 'now' : selection.startsAt.slice(11),
+      partySize: selection.partySize,
+    });
+    throw new RestaurantProblem('stale_proposal',
+      'Read back the refreshed proposal and ask for confirmation. If no proposal is available, offer the returned alternatives.',
+      recovery);
+  }
+
+  const table = tableFor(slot);
+  if (!table) throw new RestaurantProblem('table_unavailable', 'That seating just filled. Look up alternatives for the selected date and party size.');
+  const reservation = { number: 'NPT-' + randomBytes(5).toString('hex').toUpperCase(), slot, confirmedAt: Date.now() };
+  return requireUpdate(token, latest => {
+    bookTable(slot.startsAt, table.id);
+    latest.reservations.push(reservation);
+    latest.tableOptions = [];
+    latest.tableProposal = undefined;
+    return { reservation };
   });
 }
 
@@ -269,29 +336,8 @@ export async function runRestaurantTool(token: string, tool: string, args: Args)
     }
     case 'findTables':
       return findTables(token, args);
-    case 'reserveTable': {
-      const proposalId = text(args.proposalId, 'table proposal ID');
-      return requireUpdate(token, latest => {
-        const repeat = latest.reservations.find(reservation => reservation.slot.id === proposalId);
-        if (repeat) return { reservation: repeat };
-        const slot = latest.tableProposal;
-        const now = localFormatter.format(new Date(Date.now())).replace(' ', 'T');
-        const currentSlot = now.slice(0, 10) + 'T' + currentSeating(now);
-        const validSlot = slot && (slot.immediate ? slot.startsAt === currentSlot : slot.startsAt > now);
-        if (!slot || slot.id !== proposalId || !validSlot) {
-          throw new RestaurantProblem('stale_proposal', 'Look up and confirm an available seating time.');
-        }
-        const table = tableFor(slot);
-        if (!table) throw new RestaurantProblem('table_unavailable', 'That seating just filled. Look up alternatives.');
-        const reservation = { number: 'NPT-' + randomBytes(5).toString('hex').toUpperCase(), slot, confirmedAt: Date.now() };
-        // Selection and booking run synchronously in the same process.
-        bookTable(slot.startsAt, table.id);
-        latest.reservations.push(reservation);
-        latest.tableOptions = [];
-        latest.tableProposal = undefined;
-        return { reservation };
-      });
-    }
+    case 'reserveTable':
+      return reserveTable(token, state, args);
     default:
       throw new RestaurantProblem('unknown_tool', 'This restaurant tool is unavailable.');
   }
