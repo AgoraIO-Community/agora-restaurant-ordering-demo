@@ -39,8 +39,6 @@ Order for dine-in, pickup, or delivery, or reserve a table at the fictional Nort
 
 ## Getting Started
 
-Agora measures the time from local setup to first RTC use. The npm creator or first source install sends the demo name, setup source, timestamp and a random attempt ID. Generated RTC channels include a short hash of that ID or of the Agora CLI setup ID. Set `DO_NOT_TRACK=1` or `AGORA_TELEMETRY_ENABLED=0` before setup and while running the demo to opt out.
-
 ### Create with npm
 
 Use Node.js 24 to create a complete editable project:
