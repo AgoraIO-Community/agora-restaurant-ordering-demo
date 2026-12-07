@@ -24,6 +24,7 @@ Order for dine-in, pickup, or delivery, or reserve a table at the fictional Nort
 - Explore the sample menu and choose dishes and quantities.
 - Choose a dining option and revise the order during the conversation.
 - Review and confirm simulated orders or table reservations when business tools are configured.
+- **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
 
