@@ -75,7 +75,7 @@ NEXT_AGORA_APP_CERTIFICATE=your_agora_app_certificate
 
 You don’t need separate API keys for the default speech and language models. Put the App Certificate in `.env.local` and never expose it in browser code.
 
-Set `RESTAURANT_TOOL_ORIGIN` to a public HTTPS origin that reaches the same Next.js process for business tool callbacks. The default configuration supports menu questions and spoken drafts. See [env.local.example](env.local.example) for the configuration template.
+Set `RESTAURANT_TOOL_ORIGIN` to the public HTTPS origin serving the restaurant API and configure `REDIS_URL` on Vercel for business tool callbacks. The default configuration supports menu questions and spoken drafts. See [env.local.example](env.local.example) for the configuration template.
 
 **2. Start the app**
 
@@ -119,7 +119,7 @@ flowchart TB
   Reference[Bundled scenario reference] -->|Prompt context| Server
 ```
 
-Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. Business tools use simulated data and keep state in process memory. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. Business tools use simulated data and keep each call’s state in Redis on Vercel. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 <a id="faq-and-limitations"></a>
 

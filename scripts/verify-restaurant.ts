@@ -6,7 +6,7 @@ import { POST } from '../app/api/restaurant/tools/route';
 import { createRestaurantSession } from '../lib/restaurant/store';
 import type { RestaurantState } from '../lib/restaurant/types';
 
-type Session = ReturnType<typeof createRestaurantSession>;
+type Session = Awaited<ReturnType<typeof createRestaurantSession>>;
 
 async function invoke(token: string, tool: string, args: Record<string, unknown>) {
   return POST(new Request('http://localhost/api/restaurant/tools', {
@@ -32,7 +32,7 @@ async function snapshotFor(readToken: string): Promise<RestaurantState> {
 }
 
 async function verifyRejectedOrExpiredRequests() {
-  const session = createRestaurantSession();
+  const session = await createRestaurantSession();
   const date = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'America/New_York', dateStyle: 'short',
   }).format(new Date(Date.now() + 2 * 86_400_000));
@@ -65,7 +65,7 @@ async function verifyDineIn() {
   const originalNow = Date.now;
   Date.now = () => Date.parse('2026-11-26T17:00:00Z'); // Noon in Boston.
   try {
-    const session = createRestaurantSession();
+    const session = await createRestaurantSession();
     await call(session, 'updateCart', { revision: 0, items: [item] });
     const noSeat = await call(session, 'quoteOrder', { fulfillment: 'dine-in' });
     assert.equal(noSeat.code, 'seating_required');
@@ -84,10 +84,55 @@ async function verifyDineIn() {
     assert.equal(order.quote.fulfillment, 'dine-in');
     assert.equal(order.quote.reservationNumber, reservation.number);
 
-    const seated = createRestaurantSession();
+    const seated = await createRestaurantSession();
     await call(seated, 'updateCart', { revision: 0, items: [item] });
     const honoredSeat = await call(seated, 'quoteOrder', { fulfillment: 'dine-in', alreadySeated: true });
     assert.equal(honoredSeat.quote.fulfillment, 'dine-in');
+  } finally {
+    Date.now = originalNow;
+  }
+}
+
+async function verifyFlexibleTableSearch() {
+  const originalNow = Date.now;
+  Date.now = () => Date.parse('2026-12-03T17:00:00Z');
+  try {
+    const session = await createRestaurantSession();
+    const date = '2026-12-04';
+    const exact = await call(session, 'findTables', { date, time: '18:30', partySize: 4 });
+    assert.equal(exact.availability, 'exact_time');
+    assert.equal(exact.proposal.startsAt, date + 'T18:30');
+    const nearby = await call(session, 'findTables', { date, time: '17:30', partySize: 4 });
+    assert.equal(nearby.availability, 'options');
+    assert.equal(nearby.proposal, undefined);
+    assert.equal(nearby.options[0].startsAt, date + 'T17:00');
+    const flexible = await call(session, 'findTables', { partySize: 4 });
+    assert.equal(flexible.availability, 'options');
+    assert.ok(flexible.options.length > 0);
+    assert.ok(flexible.options.every((slot: { partySize: number }) => slot.partySize === 4));
+    await call(session, 'findTables', { date, time: '17:30', partySize: 4 });
+    const selected = { startsAt: date + 'T18:30', partySize: 4 };
+    const recovery = await call(session, 'reserveTable', { proposalId: exact.proposal.id, ...selected });
+    assert.equal(recovery.code, 'stale_proposal');
+    assert.equal(recovery.recovery.proposal.startsAt, selected.startsAt);
+    assert.notEqual(recovery.recovery.proposal.id, exact.proposal.id);
+    let state = await snapshotFor(session.readToken);
+    assert.equal(state.tableProposal?.id, recovery.recovery.proposal.id);
+    assert.equal(state.reservations.length, 0);
+
+    const updatedSelection = { startsAt: date + 'T17:00', partySize: 4 };
+    const changed = await call(session, 'reserveTable', { proposalId: recovery.recovery.proposal.id, ...updatedSelection });
+    assert.equal(changed.code, 'stale_proposal');
+    assert.equal(changed.recovery.proposal.startsAt, updatedSelection.startsAt);
+    state = await snapshotFor(session.readToken);
+    assert.equal(state.reservations.length, 0);
+    const restored = await call(session, 'reserveTable', { proposalId: changed.recovery.proposal.id, ...selected });
+    assert.equal(restored.code, 'stale_proposal');
+    assert.equal(restored.recovery.proposal.startsAt, selected.startsAt);
+    const { reservation } = await call(session, 'reserveTable', { proposalId: restored.recovery.proposal.id, ...selected });
+    assert.match(reservation.number, /^NPT-/);
+    assert.equal(reservation.slot.startsAt, selected.startsAt);
+    assert.equal((await snapshotFor(session.readToken)).reservations[0].number, reservation.number);
   } finally {
     Date.now = originalNow;
   }
@@ -97,7 +142,7 @@ async function main() {
   const realNow = Date.now;
   Date.now = () => Date.parse('2026-11-26T12:05:00Z');
   try {
-    const beforeOpening = createRestaurantSession();
+    const beforeOpening = await createRestaurantSession();
     await call(beforeOpening, 'updateCart', { revision: 0, items: [item] });
     const { quote } = await call(beforeOpening, 'quoteOrder', { fulfillment: 'pickup' });
     assert.equal(quote.estimatedTimeLabel, 'Nov 26, 2026, 11:13 AM Boston time');
@@ -109,9 +154,10 @@ async function main() {
     Date.now = realNow;
   }
   await verifyDineIn();
+  await verifyFlexibleTableSearch();
   await verifyRejectedOrExpiredRequests();
-  const a = createRestaurantSession();
-  const b = createRestaurantSession();
+  const a = await createRestaurantSession();
+  const b = await createRestaurantSession();
   assert.equal((await invoke(a.readToken, 'getMenu', {})).status, 401);
   assert.equal((await GET(new Request('http://localhost', {
     headers: { Authorization: 'Bearer ' + a.toolToken },
@@ -162,18 +208,24 @@ async function main() {
     call(a, 'reserveTable', { proposalId: first.proposal.id }),
     call(b, 'reserveTable', { proposalId: second.proposal.id }),
   ]);
-  assert.equal(results.filter(result => result.ok).length, 1);
-  assert.equal(results.filter(result => result.code === 'table_unavailable').length, 1);
-  const winner = results[0].ok ? a : b;
-  const winnerProposal = results[0].ok ? first : second;
-  const repeat = await call(winner, 'reserveTable', { proposalId: winnerProposal.proposal.id });
-  assert.equal(repeat.reservation.number, results.find(result => result.ok).reservation.number);
+  assert.ok(results.every(result => result.ok));
+  assert.notEqual(results[0].reservation.number, results[1].reservation.number);
+  for (const [i, session] of [a, b].entries()) {
+    const receipt = await snapshotFor(session.readToken);
+    assert.deepEqual(receipt.reservations.map(r => r.number), [results[i].reservation.number]);
+    const repeat = await call(session, 'reserveTable', { proposalId: results[i].reservation.slot.id });
+    assert.equal(repeat.reservation.number, results[i].reservation.number);
+    const sameTime = await call(session, 'findTables', bookingArgs);
+    assert.equal(sameTime.proposal, undefined, 'The only six-person table is booked for this call.');
+  }
+  const newCall = await createRestaurantSession();
+  assert.ok((await call(newCall, 'findTables', bookingArgs)).proposal);
   const read = await GET(new Request('http://localhost', { headers: { Authorization: 'Bearer ' + a.readToken } }));
   const snapshot = await read.json() as RestaurantState;
   assert.equal(snapshot.orders.length, 2);
   assert.equal(snapshot.orders[1].quote.fulfillment, 'delivery');
   assert.deepEqual(snapshot.cart, []);
-  assert.equal(snapshot.reservations.length, results[0].ok ? 1 : 0);
+  assert.equal(snapshot.reservations.length, 1);
 
   process.env.RESTAURANT_TOOL_ORIGIN = 'https://restaurant.example.com';
   process.env.NEXT_PUBLIC_AGORA_APP_ID = '0123456789abcdef0123456789abcdef';

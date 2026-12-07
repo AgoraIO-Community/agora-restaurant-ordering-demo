@@ -27,7 +27,7 @@ function requireEnv(name: string): string {
 }
 
 export async function POST(request: NextRequest) {
-  let restaurantSession: ReturnType<typeof createRestaurantSession> | undefined;
+  let restaurantSession: Awaited<ReturnType<typeof createRestaurantSession>> | undefined;
   try {
     // --- 1. Parse request ---
 
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
     const toolOrigin = process.env.RESTAURANT_TOOL_ORIGIN;
-    if (toolOrigin) restaurantSession = createRestaurantSession();
+    if (toolOrigin) restaurantSession = await createRestaurantSession();
     const scenarioTools = getScenarioTools(toolOrigin, restaurantSession?.toolToken);
     const toolsEnabled = scenarioTools.length > 0;
     // The explicit builder avoids the SDK 2.14 / agora-token 2.0.7
@@ -174,7 +174,7 @@ export async function POST(request: NextRequest) {
     });
 
     const agentId = await session.start();
-    if (restaurantSession && agentId) bindRestaurantAgent(restaurantSession.toolToken, agentId);
+    if (restaurantSession && agentId) await bindRestaurantAgent(restaurantSession.toolToken, agentId);
 
     return NextResponse.json({
       agent_id: agentId,
@@ -183,7 +183,7 @@ export async function POST(request: NextRequest) {
       ...(restaurantSession ? { restaurant_read_token: restaurantSession.readToken } : {}),
     } as AgentResponse, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
-    if (restaurantSession) revokeRestaurantTools(restaurantSession.toolToken);
+    if (restaurantSession) await revokeRestaurantTools(restaurantSession.toolToken);
     console.error('Error starting conversation:', error instanceof Error ? error.name : 'unknown');
     return NextResponse.json(
       {

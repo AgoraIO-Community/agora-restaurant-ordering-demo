@@ -17,7 +17,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     if (error instanceof RestaurantProblem) {
-      return NextResponse.json({ ok: false, code: error.code, message: error.message }, {
+      return NextResponse.json({
+        ok: false, code: error.code, message: error.message,
+        ...(error.recovery ? { recovery: error.recovery } : {}),
+      }, {
         status: error.code === 'unauthorized' ? 401 : 200,
       });
     }

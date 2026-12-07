@@ -1,90 +1,136 @@
 import { createHash, randomBytes } from 'node:crypto';
+import Redis from 'ioredis';
 import type { RestaurantState } from './types';
 
 type Scope = 'read' | 'tool';
 
 interface RestaurantSession {
-  agentId?: string;
   data: RestaurantState;
+  readHash: string;
+  toolHash?: string;
+  toolExpiresAt: number;
+  readExpiresAt: number;
 }
 
-interface Access {
-  scope: Scope;
-  expiresAt: number;
-  session: RestaurantSession;
-}
-
-// Keep route bundles in this Next.js process on the same state.
+const toolLifetime = 12 * 60_000;
+const readLifetime = 60 * 60_000;
 const runtime = globalThis as typeof globalThis & {
-  restaurantDemoStore?: {
-    access: Map<string, Access>;
-    bookedTables: Map<string, Set<string>>;
-  };
+  restaurantRedis?: Redis;
+  restaurantLocalSessions?: Map<string, { value: string; expiresAt: number }>;
 };
-const store = runtime.restaurantDemoStore ??= { access: new Map(), bookedTables: new Map() };
+const local = runtime.restaurantLocalSessions ??= new Map();
+
+function redis() {
+  if (process.env.REDIS_URL) {
+    return runtime.restaurantRedis ??= new Redis(process.env.REDIS_URL, {
+      maxRetriesPerRequest: 1, connectTimeout: 4000,
+    });
+  }
+  if (process.env.VERCEL_ENV) throw new Error('REDIS_URL is required for hosted restaurant sessions.');
+  return undefined;
+}
+
+async function get(key: string) {
+  const client = redis();
+  if (client) return client.get(key);
+  const entry = local.get(key);
+  if (entry && entry.expiresAt > Date.now()) return entry.value;
+  return null;
+}
+
+async function put(key: string, value: string, ttl: number) {
+  const client = redis();
+  if (client) {
+    await client.set(key, value, 'PX', ttl);
+    return;
+  }
+  for (const [id, entry] of local) if (entry.expiresAt <= Date.now()) local.delete(id);
+  local.set(key, { value, expiresAt: Date.now() + ttl });
+}
+
+const compareAndSet = `
+  if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+  redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
+  return 1
+`;
+
+async function replace(key: string, previous: string, next: string) {
+  const client = redis();
+  if (client) return (await client.eval(compareAndSet, 1, key, previous, next)) === 1;
+  const entry = local.get(key);
+  if (!entry || entry.value !== previous || entry.expiresAt <= Date.now()) return false;
+  entry.value = next;
+  return true;
+}
+
+function sessionKey(token: string) {
+  return 'restaurant:session:' + token.slice(0, 32);
+}
 
 function digest(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export function createRestaurantSession() {
-  const now = Date.now();
-  for (const [key, access] of store.access) {
-    if (access.expiresAt <= now) store.access.delete(key);
-  }
+function permits(session: RestaurantSession, token: string, scope: Scope) {
+  if (scope === 'tool') return session.toolExpiresAt > Date.now() && session.toolHash === digest(token);
+  return session.readExpiresAt > Date.now() && session.readHash === digest(token);
+}
 
+export async function createRestaurantSession() {
+  const id = randomBytes(16).toString('hex');
+  const toolToken = id + randomBytes(16).toString('hex');
+  const readToken = id + randomBytes(16).toString('hex');
+  const now = Date.now();
   const session: RestaurantSession = {
+    readHash: digest(readToken), toolHash: digest(toolToken),
+    toolExpiresAt: now + toolLifetime, readExpiresAt: now + readLifetime,
     data: { revision: 0, cart: [], tableOptions: [], orders: [], reservations: [] },
   };
-  const toolToken = randomBytes(32).toString('hex');
-  const readToken = randomBytes(32).toString('hex');
-  store.access.set(digest(toolToken), { scope: 'tool', expiresAt: now + 12 * 60_000, session });
-  store.access.set(digest(readToken), { scope: 'read', expiresAt: now + 60 * 60_000, session });
+  await put(sessionKey(toolToken), JSON.stringify(session), readLifetime);
   return { toolToken, readToken };
 }
 
-export function revokeRestaurantTools(toolToken: string) {
-  const key = digest(toolToken);
-  if (store.access.get(key)?.scope === 'tool') store.access.delete(key);
+export async function sessionForToken(token: string, scope: Scope) {
+  const stored = await get(sessionKey(token));
+  if (!stored) return null;
+  const session: RestaurantSession = JSON.parse(stored);
+  return permits(session, token, scope) ? session : null;
 }
 
-export function bindRestaurantAgent(toolToken: string, agentId: string) {
-  const session = sessionForToken(toolToken, 'tool');
-  if (session) session.agentId = agentId;
-}
-
-export function revokeRestaurantToolsForAgent(agentId: string) {
-  for (const [key, access] of store.access) {
-    if (access.scope === 'tool' && access.session.agentId === agentId) store.access.delete(key);
+// The callback only edits this document. Retry on a concurrent change so a stale
+// write cannot replace a confirmed reservation, cart revision or revoked token.
+async function changeSession<T>(key: string, change: (session: RestaurantSession) => Promise<T> | T) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const previous = await get(key);
+    if (!previous) return null;
+    const session: RestaurantSession = JSON.parse(previous);
+    const result = await change(session);
+    const next = JSON.stringify(session);
+    if (next === previous || await replace(key, previous, next)) return result;
   }
+  throw new Error('Restaurant session is busy. Retry the request.');
 }
 
-export function sessionForToken(token: string, scope: Scope) {
-  const access = store.access.get(digest(token));
-  return access?.scope === scope && access.expiresAt > Date.now() ? access.session : null;
+export function updateRestaurantSession<T>(token: string, change: (state: RestaurantState) => Promise<T> | T) {
+  return changeSession(sessionKey(token), session =>
+    permits(session, token, 'tool') ? change(session.data) : null);
 }
 
-export function updateRestaurantSession<T>(token: string, change: (state: RestaurantState) => T): T | null {
-  const session = sessionForToken(token, 'tool');
-  if (!session) return null;
-
-  const next = structuredClone(session.data);
-  const result = change(next);
-  session.data = next;
-  return result;
+export async function revokeRestaurantTools(toolToken: string) {
+  await changeSession(sessionKey(toolToken), session => {
+    if (session.toolHash === digest(toolToken)) delete session.toolHash;
+  });
 }
 
-export function isTableBooked(startsAt: string, tableId: string) {
-  return store.bookedTables.get(startsAt)?.has(tableId) ?? false;
+export async function bindRestaurantAgent(toolToken: string, agentId: string) {
+  await put('restaurant:agent:' + agentId, sessionKey(toolToken), toolLifetime);
 }
 
-export function bookTable(startsAt: string, tableId: string) {
-  const tables = store.bookedTables.get(startsAt) ?? new Set<string>();
-  tables.add(tableId);
-  store.bookedTables.set(startsAt, tables);
+export async function revokeRestaurantToolsForAgent(agentId: string) {
+  const key = await get('restaurant:agent:' + agentId);
+  if (key) await changeSession(key, session => { delete session.toolHash; });
 }
 
 export function bearerToken(request: Request) {
-  const value = request.headers.get('Authorization');
-  return value?.match(/^Bearer ([a-f0-9]{64})$/i)?.[1] ?? '';
+  return request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/i)?.[1] ?? '';
 }
