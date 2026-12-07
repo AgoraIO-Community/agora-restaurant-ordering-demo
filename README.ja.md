@@ -60,7 +60,7 @@ cd my-app
 
 ### ローカル実行
 
-業務ツールを使う場合は、同じ Next.js プロセスに到達する公開 HTTPS オリジンを `RESTAURANT_TOOL_ORIGIN` に設定します。既定ではメニューの案内と注文の下書きを試せます。
+業務ツールを使う場合は、レストラン API の公開 HTTPS オリジンを `RESTAURANT_TOOL_ORIGIN` に設定し、Vercel 環境に `REDIS_URL` を設定します。カート、注文、空席は通話ごとに管理します。既定ではメニューの案内と注文の下書きを試せます。
 
 Node.js 24、pnpm 9.15.9、Conversational AI を有効にした [Agora プロジェクト](https://console.agora.io/)が必要です。
 

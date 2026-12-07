@@ -60,7 +60,7 @@ cd my-app
 
 ### 本地运行
 
-通过 `RESTAURANT_TOOL_ORIGIN` 配置可访问同一个 Next.js 进程的公开 HTTPS 地址以启用业务工具。默认提供菜单查询和口头草稿。
+将 `RESTAURANT_TOOL_ORIGIN` 设为餐厅 API 的公开 HTTPS 地址，并在 Vercel 环境中配置 `REDIS_URL`。每通电话独立保存购物车、订单和桌位库存。默认提供菜单查询和口头草稿。
 
 需要 Node.js 24、pnpm 9.15.9，以及已启用 Conversational AI 的 [Agora 项目](https://console.agora.io/)。
 

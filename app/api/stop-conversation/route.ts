@@ -60,13 +60,13 @@ export async function POST(request: Request) {
     } catch (error) {
       if (isAgentAlreadyStoppingOrStopped(error)) {
         // Treat stop as idempotent: agent is already exiting (or gone).
-        revokeRestaurantToolsForAgent(agent_id);
+        await revokeRestaurantToolsForAgent(agent_id);
         return NextResponse.json({ success: true, state: 'already-stopping' });
       }
       throw error;
     }
 
-    revokeRestaurantToolsForAgent(agent_id);
+    await revokeRestaurantToolsForAgent(agent_id);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error stopping conversation:', error);

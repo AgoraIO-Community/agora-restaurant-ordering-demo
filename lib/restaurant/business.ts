@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { SCENARIO_KNOWLEDGE as restaurant } from '../scenario-knowledge';
 import { restaurantRouteProvider } from './routes';
-import { bookTable, isTableBooked, sessionForToken, updateRestaurantSession } from './store';
+import { updateRestaurantSession } from './store';
 import type { CartLine, RestaurantState, TableOption, TableProposal } from './types';
 
 interface TableSearchResult {
@@ -84,18 +84,6 @@ function cartLine(value: unknown): CartLine {
   };
 }
 
-function requireUpdate<T>(token: string, change: (state: RestaurantState) => T) {
-  const result = updateRestaurantSession(token, change);
-  if (result === null) throw new RestaurantProblem('unauthorized', 'The voice tool session has expired.');
-  return result;
-}
-
-function currentState(token: string) {
-  const session = sessionForToken(token, 'tool');
-  if (!session) throw new RestaurantProblem('unauthorized', 'The voice tool session has expired.');
-  return session.data;
-}
-
 async function findRoute(value: unknown, mode: 'drive' | 'walk') {
   const route = await restaurantRouteProvider.lookup(text(value, 'Boston location'), mode);
   if (!route) {
@@ -123,66 +111,64 @@ function kitchenTiming(now: number, pizzas: number) {
   return { startsAt, prepMinutes: basicPrep + 4 };
 }
 
-async function quoteOrder(token: string, args: Args) {
+async function quoteOrder(state: RestaurantState, args: Args) {
   const fulfillment = args.fulfillment;
   if (fulfillment !== 'pickup' && fulfillment !== 'delivery' && fulfillment !== 'dine-in') {
     throw new RestaurantProblem('invalid_input', 'Ask whether the order is for dine-in, pickup, or delivery.');
   }
 
-  const revision = requireUpdate(token, state => {
-    if (!state.cart.length) throw new RestaurantProblem('empty_cart', 'Add the requested items first.');
-    state.quote = undefined;
-    state.revision += 1;
-    return state.revision;
-  });
+  if (!state.cart.length) throw new RestaurantProblem('empty_cart', 'Add the requested items first.');
+  state.quote = undefined;
+  state.revision += 1;
   const route = fulfillment === 'delivery' ? await findRoute(args.location, 'drive') : undefined;
   if (route && route.miles > deliveryRadiusMiles) {
     throw new RestaurantProblem('outside_delivery_area', 'This location is outside our demo delivery area. Offer pickup.');
   }
 
-  return requireUpdate(token, state => {
-    if (revision !== state.revision) {
-      throw new RestaurantProblem('cart_changed', 'Read the latest cart and request a new quote.');
-    }
-    const now = Date.now();
-    const pizzas = state.cart.reduce((total, item) => total + (item.size === 'regular' ? 0 : item.quantity), 0);
-    const reservation = fulfillment === 'dine-in' && typeof args.reservationNumber === 'string'
-      ? state.reservations.find(entry => entry.number === args.reservationNumber)
-      : undefined;
-    if (fulfillment === 'dine-in' && (args.reservationNumber ? !reservation : args.alreadySeated !== true)) {
-      throw new RestaurantProblem('seating_required', 'Confirm the caller already has a table or reserve one before quoting a dine-in order.');
-    }
-    const { startsAt, prepMinutes } = kitchenTiming(now, pizzas);
-    const estimatedAt = startsAt + (prepMinutes + (route ? 5 + route.minutes : 0)) * 60_000;
-    const estimateMinutes = Math.ceil((estimatedAt - now) / 60_000);
-    const subtotalCents = state.cart.reduce((total, item) => total + item.quantity * item.unitCents, 0);
-    const taxCents = Math.round(subtotalCents * 0.07);
-    const deliveryFeeCents = route ? 399 : 0;
-    state.quote = {
-      id: randomBytes(12).toString('hex'),
-      items: state.cart, fulfillment,
-      subtotalCents, taxCents, deliveryFeeCents, totalCents: subtotalCents + taxCents + deliveryFeeCents,
-      ...(fulfillment === 'dine-in' ? {} : {
-        prepMinutes, estimateMinutes, estimatedAt: new Date(estimatedAt).toISOString(),
-        estimatedTimeLabel: bostonDateTime.format(new Date(estimatedAt)) + ' Boston time',
-        ...(startsAt > now ? {
-          scheduledPrepAt: new Date(startsAt).toISOString(),
-          scheduledPrepTimeLabel: bostonDateTime.format(new Date(startsAt)) + ' Boston time',
-        } : {}),
-      }),
-      ...(reservation ? {
-        reservationNumber: reservation.number,
-        seatingTime: reservation.slot.startsAt,
-        immediateSeating: reservation.slot.immediate,
+  const now = Date.now();
+  const pizzas = state.cart.reduce((total, item) => total + (item.size === 'regular' ? 0 : item.quantity), 0);
+  const reservation = fulfillment === 'dine-in' && typeof args.reservationNumber === 'string'
+    ? state.reservations.find(entry => entry.number === args.reservationNumber)
+    : undefined;
+  if (fulfillment === 'dine-in' && (args.reservationNumber ? !reservation : args.alreadySeated !== true)) {
+    throw new RestaurantProblem('seating_required', 'Confirm the caller already has a table or reserve one before quoting a dine-in order.');
+  }
+  const { startsAt, prepMinutes } = kitchenTiming(now, pizzas);
+  const estimatedAt = startsAt + (prepMinutes + (route ? 5 + route.minutes : 0)) * 60_000;
+  const estimateMinutes = Math.ceil((estimatedAt - now) / 60_000);
+  const subtotalCents = state.cart.reduce((total, item) => total + item.quantity * item.unitCents, 0);
+  const taxCents = Math.round(subtotalCents * 0.07);
+  const deliveryFeeCents = route ? 399 : 0;
+  state.quote = {
+    id: randomBytes(12).toString('hex'),
+    items: state.cart, fulfillment,
+    subtotalCents, taxCents, deliveryFeeCents, totalCents: subtotalCents + taxCents + deliveryFeeCents,
+    ...(fulfillment === 'dine-in' ? {} : {
+      prepMinutes, estimateMinutes, estimatedAt: new Date(estimatedAt).toISOString(),
+      estimatedTimeLabel: bostonDateTime.format(new Date(estimatedAt)) + ' Boston time',
+      ...(startsAt > now ? {
+        scheduledPrepAt: new Date(startsAt).toISOString(),
+        scheduledPrepTimeLabel: bostonDateTime.format(new Date(startsAt)) + ' Boston time',
       } : {}),
-      expiresAt: now + quoteLifetime, ...(route ? { route } : {}),
-    };
-    return { quote: state.quote, revision: state.revision, currency: restaurant.currency, timeZone: restaurant.timeZone };
-  });
+    }),
+    ...(reservation ? {
+      reservationNumber: reservation.number,
+      seatingTime: reservation.slot.startsAt,
+      immediateSeating: reservation.slot.immediate,
+    } : {}),
+    expiresAt: now + quoteLifetime, ...(route ? { route } : {}),
+  };
+  return { quote: state.quote, revision: state.revision, currency: restaurant.currency, timeZone: restaurant.timeZone };
 }
 
-function tableFor(slot: TableOption) {
-  return tables.find(table => table.seats >= slot.partySize && !isTableBooked(slot.startsAt, table.id));
+function hasTable(state: RestaurantState, slot: TableOption) {
+  const available = [...tables];
+  for (const booking of state.reservations) {
+    if (booking.slot.startsAt !== slot.startsAt) continue;
+    const index = available.findIndex(table => table.seats >= booking.slot.partySize);
+    if (index >= 0) available.splice(index, 1);
+  }
+  return available.some(table => table.seats >= slot.partySize);
 }
 
 function minuteOfDay(time: string) {
@@ -195,12 +181,10 @@ function currentSeating(localNow: string) {
   return seatings.findLast(seating => minuteOfDay(seating) <= minute);
 }
 
-function findTables(token: string, args: Args): TableSearchResult {
+function findTables(state: RestaurantState, args: Args): TableSearchResult {
   // Supersede the previous search even when the new request fails validation.
-  requireUpdate(token, state => {
-    state.tableOptions = [];
-    state.tableProposal = undefined;
-  });
+  state.tableOptions = [];
+  state.tableProposal = undefined;
   const partySize = quantity(args.partySize, 'Party size', 6);
   const time = args.time == null || args.time === '' ? undefined : text(args.time, 'local time');
   const now = localFormatter.format(new Date(Date.now())).replace(' ', 'T');
@@ -219,35 +203,33 @@ function findTables(token: string, args: Args): TableSearchResult {
     throw new RestaurantProblem('invalid_time', 'Provide a local time as HH:mm.');
   }
 
-  return requireUpdate(token, state => {
-    const immediate = time === 'now' && date === today;
-    const current = immediate ? currentSeating(now) : undefined;
-    const byPreference = time && time !== 'now' ? [...seatings].sort((a, b) =>
-      Math.abs(minuteOfDay(a) - minuteOfDay(time)) - Math.abs(minuteOfDay(b) - minuteOfDay(time))) : seatings;
-    const slots: TableOption[] = [];
-    const endDay = date ? firstDay : lastDay;
-    const day = new Date(firstDay);
-    while (day <= endDay && slots.length < 3) {
-      const localDate = day.toISOString().slice(0, 10);
-      for (const seating of byPreference) {
-        const slot = { startsAt: localDate + 'T' + seating, partySize };
-        if (slot.startsAt > now && tableFor(slot)) slots.push(slot);
-      }
-      day.setUTCDate(day.getUTCDate() + 1);
+  const immediate = time === 'now' && date === today;
+  const current = immediate ? currentSeating(now) : undefined;
+  const byPreference = time && time !== 'now' ? [...seatings].sort((a, b) =>
+    Math.abs(minuteOfDay(a) - minuteOfDay(time)) - Math.abs(minuteOfDay(b) - minuteOfDay(time))) : seatings;
+  const slots: TableOption[] = [];
+  const endDay = date ? firstDay : lastDay;
+  const day = new Date(firstDay);
+  while (day <= endDay && slots.length < 3) {
+    const localDate = day.toISOString().slice(0, 10);
+    for (const seating of byPreference) {
+      const slot = { startsAt: localDate + 'T' + seating, partySize };
+      if (slot.startsAt > now && hasTable(state, slot)) slots.push(slot);
     }
-    const walkIn = current ? { startsAt: today + 'T' + current, partySize } : undefined;
-    const requested = walkIn && tableFor(walkIn) ? walkIn
-      : date && time ? slots.find(slot => slot.startsAt === date + 'T' + time) : undefined;
-    state.tableOptions = slots.slice(0, 3);
-    state.tableProposal = requested
-      ? { ...requested, id: randomBytes(12).toString('hex'), ...(requested === walkIn ? { immediate: true } : {}) }
-      : undefined;
-    const availability = requested ? 'exact_time' : slots.length ? 'options' : 'no_availability';
-    return { availability, options: state.tableOptions, proposal: state.tableProposal, timeZone: restaurant.timeZone };
-  });
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  const walkIn = current ? { startsAt: today + 'T' + current, partySize } : undefined;
+  const requested = walkIn && hasTable(state, walkIn) ? walkIn
+    : date && time ? slots.find(slot => slot.startsAt === date + 'T' + time) : undefined;
+  state.tableOptions = slots.slice(0, 3);
+  state.tableProposal = requested
+    ? { ...requested, id: randomBytes(12).toString('hex'), ...(requested === walkIn ? { immediate: true } : {}) }
+    : undefined;
+  const availability = requested ? 'exact_time' : slots.length ? 'options' : 'no_availability';
+  return { availability, options: state.tableOptions, proposal: state.tableProposal, timeZone: restaurant.timeZone };
 }
 
-function reserveTable(token: string, state: RestaurantState, args: Args) {
+function reserveTable(state: RestaurantState, args: Args) {
   const proposalId = text(args.proposalId, 'table proposal ID');
   const hasSelection = args.startsAt !== undefined || args.partySize !== undefined;
   let selection: TableOption | undefined;
@@ -270,7 +252,7 @@ function reserveTable(token: string, state: RestaurantState, args: Args) {
   const validSlot = slot && (slot.immediate ? slot.startsAt === currentSlot : slot.startsAt > now);
   const matchesSelection = !selection || (slot?.startsAt === selection.startsAt && slot.partySize === selection.partySize);
   if (!slot || slot.id !== proposalId || !validSlot || !matchesSelection) {
-    const recovery = selection && findTables(token, {
+    const recovery = selection && findTables(state, {
       date: selection.startsAt.slice(0, 10),
       time: slot?.immediate && slot.startsAt === selection.startsAt ? 'now' : selection.startsAt.slice(11),
       partySize: selection.partySize,
@@ -280,20 +262,15 @@ function reserveTable(token: string, state: RestaurantState, args: Args) {
       recovery);
   }
 
-  const table = tableFor(slot);
-  if (!table) throw new RestaurantProblem('table_unavailable', 'That seating just filled. Look up alternatives for the selected date and party size.');
+  if (!hasTable(state, slot)) throw new RestaurantProblem('table_unavailable', 'That seating just filled. Look up alternatives for the selected date and party size.');
   const reservation = { number: 'NPT-' + randomBytes(5).toString('hex').toUpperCase(), slot, confirmedAt: Date.now() };
-  return requireUpdate(token, latest => {
-    bookTable(slot.startsAt, table.id);
-    latest.reservations.push(reservation);
-    latest.tableOptions = [];
-    latest.tableProposal = undefined;
-    return { reservation };
-  });
+  state.reservations.push(reservation);
+  state.tableOptions = [];
+  state.tableProposal = undefined;
+  return { reservation };
 }
 
-export async function runRestaurantTool(token: string, tool: string, args: Args) {
-  const state = currentState(token);
+async function applyTool(state: RestaurantState, tool: string, args: Args) {
   switch (tool) {
     case 'getMenu':
       return { ...restaurant, pricesIn: 'USD cents', cart: state.cart, revision: state.revision };
@@ -306,39 +283,50 @@ export async function runRestaurantTool(token: string, tool: string, args: Args)
       }
       const revision = args.revision;
       const cart = items.map(cartLine);
-      return requireUpdate(token, latest => {
-        if (latest.revision !== revision) {
-          throw new RestaurantProblem('cart_changed', 'Read the latest cart with getMenu before updating.');
-        }
-        latest.cart = cart;
-        latest.revision += 1;
-        latest.quote = undefined;
-        return { cart: latest.cart, revision: latest.revision };
-      });
+      if (state.revision !== revision) {
+        throw new RestaurantProblem('cart_changed', 'Read the latest cart with getMenu before updating.');
+      }
+      state.cart = cart;
+      state.revision += 1;
+      state.quote = undefined;
+      return { cart: state.cart, revision: state.revision };
     }
     case 'quoteOrder':
-      return quoteOrder(token, args);
+      return quoteOrder(state, args);
     case 'placeOrder': {
       const quoteId = text(args.quoteId, 'quote ID');
-      return requireUpdate(token, latest => {
-        const repeat = latest.orders.find(order => order.quote.id === quoteId);
-        if (repeat) return { order: repeat };
-        if (!latest.quote || latest.quote.id !== quoteId || latest.quote.expiresAt <= Date.now()) {
-          throw new RestaurantProblem('stale_quote', 'Request and read back a new quote before confirming.');
-        }
-        const order = { number: 'NP-' + randomBytes(5).toString('hex').toUpperCase(), quote: latest.quote, confirmedAt: Date.now() };
-        latest.orders.push(order);
-        latest.cart = [];
-        latest.quote = undefined;
-        latest.revision += 1;
-        return { order };
-      });
+      const repeat = state.orders.find(order => order.quote.id === quoteId);
+      if (repeat) return { order: repeat };
+      if (!state.quote || state.quote.id !== quoteId || state.quote.expiresAt <= Date.now()) {
+        throw new RestaurantProblem('stale_quote', 'Request and read back a new quote before confirming.');
+      }
+      const order = { number: 'NP-' + randomBytes(5).toString('hex').toUpperCase(), quote: state.quote, confirmedAt: Date.now() };
+      state.orders.push(order);
+      state.cart = [];
+      state.quote = undefined;
+      state.revision += 1;
+      return { order };
     }
     case 'findTables':
-      return findTables(token, args);
+      return findTables(state, args);
     case 'reserveTable':
-      return reserveTable(token, state, args);
+      return reserveTable(state, args);
     default:
       throw new RestaurantProblem('unknown_tool', 'This restaurant tool is unavailable.');
   }
+}
+
+export async function runRestaurantTool(token: string, tool: string, args: Args) {
+  const result = await updateRestaurantSession(token, async state => {
+    try {
+      return await applyTool(state, tool, args);
+    } catch (error) {
+      // A rejected search can invalidate an old proposal or supply a replacement.
+      if (error instanceof RestaurantProblem) return error;
+      throw error;
+    }
+  });
+  if (result === null) throw new RestaurantProblem('unauthorized', 'The voice tool session has expired.');
+  if (result instanceof RestaurantProblem) throw result;
+  return result;
 }
