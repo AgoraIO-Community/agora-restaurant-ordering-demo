@@ -12,6 +12,8 @@ import { ClientStartRequest, AgentResponse } from '@/types/conversation';
 import { DEFAULT_AGENT_UID, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 import { getScenarioConfig, getScenarioPrompt } from '@/lib/agent-config';
+import { restaurantProfile } from '@/lib/restaurant/catalog';
+import { restaurantRtmEnabled } from '@/lib/restaurant/events';
 import { getScenarioTools } from '@/lib/agent-tools';
 import { bindRestaurantAgent, createRestaurantSession, revokeRestaurantTools } from '@/lib/restaurant/store';
 
@@ -51,8 +53,12 @@ export async function POST(request: NextRequest) {
     // AgoraClient authenticates API calls to the Agora Conversational AI service.
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
+    const profile = restaurantProfile(body.restaurant_id ?? 'north-pier');
+    const greeting = `Welcome to ${profile.business}. What would you like today?`;
     const toolOrigin = process.env.RESTAURANT_TOOL_ORIGIN;
-    if (toolOrigin) restaurantSession = await createRestaurantSession();
+    if (!toolOrigin) throw new Error('RESTAURANT_TOOL_ORIGIN is required for ordering.');
+    if (!restaurantRtmEnabled()) throw new Error('Configure AGORA_CUSTOMER_ID and AGORA_CUSTOMER_SECRET for restaurant RTM updates.');
+    if (toolOrigin) restaurantSession = await createRestaurantSession(profile.id, channel_name);
     const scenarioTools = getScenarioTools(toolOrigin, restaurantSession?.toolToken);
     const toolsEnabled = scenarioTools.length > 0;
     // The explicit builder avoids the SDK 2.14 / agora-token 2.0.7
@@ -72,8 +78,8 @@ export async function POST(request: NextRequest) {
     // Omit vendor API keys for supported models — AgentKit infers reseller presets on start (see Agora Console / billing).
     const agent = new Agent({
       client,
-      instructions: getScenarioPrompt(scenario.id, toolsEnabled),
-      greeting: scenario.greeting,
+      instructions: getScenarioPrompt(scenario.id, toolsEnabled, profile.id),
+      greeting,
       failureMessage: 'Please wait a moment.',
       maxHistory: 50,
       // VAD controls how the agent detects the start and end of a user's turn.
@@ -125,7 +131,7 @@ export async function POST(request: NextRequest) {
       .withLlm(
         new OpenAI({
           model: RUNTIME_PROFILE.reasoning.model,
-          greetingMessage: scenario.greeting,
+          greetingMessage: greeting,
           failureMessage: 'Please wait a moment.',
           maxHistory: 15,
           tools: scenarioTools.length > 0 ? scenarioTools : undefined,
@@ -140,7 +146,7 @@ export async function POST(request: NextRequest) {
         //   apiKey: requireEnv('NEXT_LLM_API_KEY'),
         //   url: requireEnv('NEXT_LLM_URL'),
         //   model: 'gpt-4o-mini',
-        //   greetingMessage: scenario.greeting,
+        //   greetingMessage: greeting,
         //   failureMessage: 'Please wait a moment.',
         //   maxHistory: 15,
         //   maxTokens: 1024,
@@ -151,7 +157,7 @@ export async function POST(request: NextRequest) {
       .withTts(
         new MiniMaxTTS({
           model: RUNTIME_PROFILE.synthesis.model,
-          voiceId: RUNTIME_PROFILE.synthesis.voice,
+          voiceId: requireEnv(profile.voiceEnv),
         }),
         // BYOK — ElevenLabs (set NEXT_ELEVENLABS_API_KEY; optional NEXT_ELEVENLABS_VOICE_ID)
         // new (await import('agora-agents')).ElevenLabsTTS({

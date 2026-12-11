@@ -5,13 +5,14 @@ const integer = { type: 'integer' };
 const stringList = { type: 'array', items: string };
 const item = {
   type: 'object',
-  properties: { itemId: string, size: string, quantity: integer, removeToppings: stringList, extraToppings: stringList },
+  properties: { itemId: string, size: string, quantity: integer, removeToppings: stringList, extraToppings: stringList, modifiers: {type:'object',additionalProperties:stringList} },
   required: ['itemId', 'size', 'quantity'],
 };
 type ToolDefinition = [name: string, description: string, properties: Record<string, unknown>, required?: string[]];
 
 const definitions: ToolDefinition[] = [
   ['getMenu', 'Get item IDs, sizes, toppings, prices, inventory, hours and the current cart revision.', {}],
+  ['showMenuView', 'Show categories, items, item details, cart, quote, or browser payment. Viewing never adds an item or confirms payment.', {revision:integer,kind:{type:'string',enum:['categories','items','item_detail','cart','quote','payment','order']},categoryId:string,itemId:string}, ['kind','revision']],
   ['updateCart', 'Replace the entire cart with its latest intended lines. Use the latest revision from getMenu or updateCart.', {
     revision: integer, items: { type: 'array', items: item },
   }, ['revision', 'items']],
@@ -22,7 +23,7 @@ const definitions: ToolDefinition[] = [
     fulfillment: { type: 'string', enum: ['pickup', 'delivery', 'dine-in'] }, location: string,
     reservationNumber: string, alreadySeated: { type: 'boolean' },
   }, ['fulfillment']],
-  ['placeOrder', 'Submit the current quote after the customer explicitly agrees to the read-back.', {
+  ['placeOrder', 'Submit the confirmed current quote only AFTER the browser has completed simulated payment. A spoken yes never substitutes for payment. If payment_required, show payment view and wait.', {
     quoteId: string,
   }, ['quoteId']],
   ['findTables', 'Find available tables or nearby alternatives. If the caller is flexible about the date, omit it to search upcoming dates. Use returned options when the exact time has no proposal.', {

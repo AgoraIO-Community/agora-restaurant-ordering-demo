@@ -11,6 +11,7 @@ export interface AgoraTokenData {
 }
 
 export interface ClientStartRequest {
+  restaurant_id?: string;
   requester_id: string;
   channel_name: string;
 }
@@ -32,6 +33,8 @@ export interface AgoraRenewalTokens {
 }
 
 export interface ConversationComponentProps {
+  restaurantId?: string;
+  onOrderComplete?: (number: string) => void;
   ending?: boolean;
   sessionTimeRemaining?: number;
   agoraData: AgoraTokenData;

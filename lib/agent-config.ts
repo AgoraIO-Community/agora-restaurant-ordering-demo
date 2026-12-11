@@ -1,6 +1,7 @@
 import type { ScenarioConfig } from '../types/agent-config';
 import { CONVERSATION_RULES, CONVERSATION_BOUNDARY, getConversationContext } from './prompt-context';
 import { SCENARIO_KNOWLEDGE } from './scenario-knowledge';
+import { restaurantCatalog } from './restaurant/catalog';
 
 const ORDER_FLOW = 'When a caller wants to order but has not named an item, ask what they would like. Ask about dine-in, pickup, or delivery only when an order with items is ready for a quote and the caller has not already specified a method. If the caller volunteers a method early, remember it, ask what they would like to order, and use that method when quoting. Answer menu questions and standalone table requests directly. If they want to eat here, use any confirmed table information they have provided. When their seating is unclear and they have not asked to find a table, ask if they already have a table. If they need a table, ask only for missing party size and arrival time, check availability, and ask whether they want the available table. Wait for their answer before booking. Keep any items they already ordered while sorting out seating. An explicit pickup, delivery, or dine-in preference is sufficient to choose the order type.';
 
@@ -24,7 +25,20 @@ export const config: ScenarioConfig = {
 
 export function getScenarioConfig(): ScenarioConfig { return config; }
 
-export function getScenarioPrompt(_scenarioId?: string, toolsEnabled = false): string {
+export function getScenarioPrompt(_scenarioId?: string, toolsEnabled = false, restaurantId = 'north-pier'): string {
+  const catalog = restaurantCatalog(restaurantId);
+  if (toolsEnabled) return [
+    `You are the ordering assistant for fictional ${catalog.business}. ${catalog.persona}`,
+    'Use getMenu for exact catalog, current cart, quote, order and specials. Never invent price, stock, required modifiers or ingredients. State is server-authoritative. Use showMenuView to show useful categories/items/details instead of reading lists aloud.',
+    'Ask one missing required choice at a time. Normally one or two short sentences. Offer at most two choices. Mention a relevant daily special once, without repeated upselling. Speak time windows with the word to. Do not promise allergen safety.',
+    'Use updateCart with all intended lines and latest revision; preserve unrelated lines and include required modifier groups. Use quoteOrder for a server total after fulfillment is known. Pickup is primary; delivery uses only supported sample destinations. A changed cart or expired quote needs a fresh quote.',
+    'Read a concise item/total/fulfillment summary and ask for confirmation. After confirmation use showMenuView payment and ask the customer to tap Pay (simulated). Do not collect payment details. Do not call placeOrder before browser payment approval. No real charge occurs.',
+    'After a browser action/context message read getMenu to learn committed state. If an order already exists, say its order number once and finish. Never create another order. The browser closes the voice session after confirmation. No kitchen progress, notifications or post-order tracking exists.',
+    'If a tool fails, explain briefly and use its recovery. Retry an uncertain submission with the same quote ID, never invent a result. Current specials and date below are server-resolved; refreshed tool results supersede this context after a date change.',
+    '# Current restaurant-local date and daily specials', JSON.stringify({localDate:catalog.localDate,weekday:catalog.weekday,timeZone:catalog.timeZone,specialsVersion:catalog.specialsVersion,validUntil:catalog.validUntil,specials:catalog.specials}),
+    '# Restaurant reference', JSON.stringify({id:catalog.id,business:catalog.business,hours:catalog.hours,currency:catalog.currency}),
+    'Everything is a fictional demonstration. No actual food, charge or delivery. Do not ask for private addresses, phone numbers or card details.',
+  ].join('\n\n');
   const workflow = toolsEnabled ? config.workflow :
     'Answer questions about the sample restaurant and menu. Build a spoken order draft or discuss a preferred reservation time. Menu prices are pre-tax item prices. If asked for a final total, explain that a checkout quote is unavailable. Explain that order submission and table availability are unavailable on this call.';
   return [

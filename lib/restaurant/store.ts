@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import Redis from 'ioredis';
 import type { RestaurantState } from './types';
 
-type Scope = 'read' | 'tool';
+export type Scope = 'read' | 'tool';
 
 interface RestaurantSession {
   data: RestaurantState;
@@ -76,7 +76,7 @@ function permits(session: RestaurantSession, token: string, scope: Scope) {
   return session.readExpiresAt > Date.now() && session.readHash === digest(token);
 }
 
-export async function createRestaurantSession() {
+export async function createRestaurantSession(restaurantId = 'north-pier', channel?: string) {
   const id = randomBytes(16).toString('hex');
   const toolToken = id + randomBytes(16).toString('hex');
   const readToken = id + randomBytes(16).toString('hex');
@@ -84,7 +84,7 @@ export async function createRestaurantSession() {
   const session: RestaurantSession = {
     readHash: digest(readToken), toolHash: digest(toolToken),
     toolExpiresAt: now + toolLifetime, readExpiresAt: now + readLifetime,
-    data: { revision: 0, cart: [], tableOptions: [], orders: [], reservations: [] },
+    data: { restaurantId, sessionId: id, channel, view: { kind: 'categories' }, payments: [], revision: 0, cart: [], tableOptions: [], orders: [], reservations: [] },
   };
   await put(sessionKey(toolToken), JSON.stringify(session), readLifetime);
   return { toolToken, readToken };
@@ -111,9 +111,9 @@ async function changeSession<T>(key: string, change: (session: RestaurantSession
   throw new Error('Restaurant session is busy. Retry the request.');
 }
 
-export function updateRestaurantSession<T>(token: string, change: (state: RestaurantState) => Promise<T> | T) {
+export function updateRestaurantSession<T>(token: string, change: (state: RestaurantState) => Promise<T> | T, scope: Scope = 'tool') {
   return changeSession(sessionKey(token), session =>
-    permits(session, token, 'tool') ? change(session.data) : null);
+    permits(session, token, scope) && (scope !== 'read' || (session.toolHash !== undefined && session.toolExpiresAt > Date.now())) ? change(session.data) : null);
 }
 
 export async function revokeRestaurantTools(toolToken: string) {
