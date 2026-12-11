@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { SCENARIO_KNOWLEDGE as restaurant } from '../scenario-knowledge';
 import { restaurantRouteProvider } from './routes';
-import { updateRestaurantSession } from './store';
+import { updateRestaurantSession, type Scope } from './store';
+import { restaurantCatalog, restaurantProfile, dailySpecials } from './catalog';
+import { notifyRestaurantChange } from './events';
 import type { CartLine, RestaurantState, TableOption, TableProposal } from './types';
 
 interface TableSearchResult {
@@ -35,7 +37,6 @@ const bostonDateTime = new Intl.DateTimeFormat('en-US', {
 });
 const quoteLifetime = 3 * 60 * 1000;
 const deliveryRadiusMiles = 3;
-const toppings = [...new Set(restaurant.menu.flatMap(item => [...item.toppings]))];
 
 type Args = Record<string, unknown>;
 
@@ -61,12 +62,13 @@ function options(value: unknown, allowed: readonly string[], label: string): str
   return [...new Set<string>(value)];
 }
 
-function cartLine(value: unknown): CartLine {
+function cartLine(value: unknown, restaurantId: string, now = Date.now()): CartLine {
+  const profile = restaurantProfile(restaurantId);
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new RestaurantProblem('invalid_input', 'Provide each item, size and quantity.');
   }
   const item = value as Args;
-  const spec = restaurant.menu.find(entry => entry.id === item.itemId);
+  const spec = profile.menu.find(entry => entry.id === item.itemId);
   if (!spec) throw new RestaurantProblem('unknown_item', 'Use a menu item ID from getMenu.');
   if ('soldOut' in spec && spec.soldOut) {
     throw new RestaurantProblem('sold_out', spec.name + ' is sold out. Look up available alternatives.');
@@ -77,10 +79,26 @@ function cartLine(value: unknown): CartLine {
     throw new RestaurantProblem('invalid_size', spec.name + ' sizes: ' + Object.keys(spec.prices).join(', ') + '.');
   }
   const removeToppings = options(item.removeToppings, spec.toppings, 'toppings to remove');
-  const extraToppings = options(item.extraToppings, spec.toppings.length ? toppings : [], 'extra toppings');
+  const extraToppings = options(item.extraToppings, spec.toppings.length ? [...new Set(profile.menu.flatMap(i => i.toppings))] : [], 'extra toppings');
+  const inputModifiers = item.modifiers ?? {};
+  if (!inputModifiers || typeof inputModifiers !== 'object' || Array.isArray(inputModifiers)) throw new RestaurantProblem('invalid_modifier', 'Provide modifier groups.');
+  const rawModifiers = inputModifiers as Record<string, unknown>;
+  if (Object.keys(rawModifiers).some(key => !spec.modifierGroups.some(g => g.id === key))) throw new RestaurantProblem('invalid_modifier', 'Unknown modifier group.');
+  const modifiers: Record<string, string[]> = {};
+  let modifierCents = 0;
+  for (const group of spec.modifierGroups) {
+    const raw = rawModifiers[group.id];
+    const selected = options(typeof raw === 'string' ? [raw] : raw, group.options.filter(o => o.available !== false).map(o => o.id), group.name);
+    if (selected.length < group.min || selected.length > group.max) throw new RestaurantProblem('required_modifier', `Choose ${group.min} to ${group.max} options for ${group.name}.`);
+    modifiers[group.id] = selected;
+    modifierCents += selected.reduce((sum, id) => sum + group.options.find(o => o.id === id)!.priceCents, 0);
+  }
+  if (modifiers.meal?.includes('make-meal') && (!modifiers.side?.length || !modifiers.drink?.length)) throw new RestaurantProblem('required_modifier','Choose a side and drink for the meal.');
+  if (!modifiers.meal?.includes('make-meal') && (modifiers.side?.length || modifiers.drink?.length)) throw new RestaurantProblem('invalid_modifier','Choose Make it a meal before selecting a meal side or drink.');
+  const special = dailySpecials(restaurantId, now).specials.find(s => s.itemId === spec.id && s.size === size);
   return {
     itemId: spec.id, name: spec.name, size, quantity: quantity(item.quantity, 'Quantity', 20),
-    removeToppings, extraToppings, unitCents: unitCents + extraToppings.length * 200,
+    removeToppings, extraToppings, modifiers, unitCents: unitCents + extraToppings.length * 200 + modifierCents - (special?.discountCents ?? 0),
   };
 }
 
@@ -117,6 +135,7 @@ async function quoteOrder(state: RestaurantState, args: Args) {
     throw new RestaurantProblem('invalid_input', 'Ask whether the order is for dine-in, pickup, or delivery.');
   }
 
+  if (state.orders.length) throw new RestaurantProblem('demo_complete', 'This order is complete. Start a new demo to order again.');
   if (!state.cart.length) throw new RestaurantProblem('empty_cart', 'Add the requested items first.');
   state.quote = undefined;
   state.revision += 1;
@@ -126,6 +145,8 @@ async function quoteOrder(state: RestaurantState, args: Args) {
   }
 
   const now = Date.now();
+  state.cart = state.cart.map(line => cartLine(line, state.restaurantId, now));
+  const specials = dailySpecials(state.restaurantId, now);
   const pizzas = state.cart.reduce((total, item) => total + (item.size === 'regular' ? 0 : item.quantity), 0);
   const reservation = fulfillment === 'dine-in' && typeof args.reservationNumber === 'string'
     ? state.reservations.find(entry => entry.number === args.reservationNumber)
@@ -156,8 +177,9 @@ async function quoteOrder(state: RestaurantState, args: Args) {
       seatingTime: reservation.slot.startsAt,
       immediateSeating: reservation.slot.immediate,
     } : {}),
-    expiresAt: now + quoteLifetime, ...(route ? { route } : {}),
+    specialsVersion: specials.specialsVersion, revision: state.revision, expiresAt: Math.min(now + quoteLifetime, specials.validUntil), ...(route ? { route } : {}),
   };
+  state.view = { kind: 'quote' };
   return { quote: state.quote, revision: state.revision, currency: restaurant.currency, timeZone: restaurant.timeZone };
 }
 
@@ -273,7 +295,23 @@ function reserveTable(state: RestaurantState, args: Args) {
 async function applyTool(state: RestaurantState, tool: string, args: Args) {
   switch (tool) {
     case 'getMenu':
-      return { ...restaurant, pricesIn: 'USD cents', cart: state.cart, revision: state.revision };
+      return { ...restaurantCatalog(state.restaurantId), pricesIn: 'USD cents', cart: state.cart, revision: state.revision, order: state.orders.at(-1), quote: state.quote, payment: state.payments.find(p => p.quoteId === state.quote?.id), view: state.view };
+    case 'showMenuView': {
+      if (args.revision !== state.revision) throw new RestaurantProblem('view_changed','Read getMenu before changing the current view.');
+      const kind = args.kind;
+      if (!['categories','items','item_detail','cart','quote','payment','order'].includes(String(kind))) throw new RestaurantProblem('invalid_view','Choose a supported menu view.');
+      const profile = restaurantProfile(state.restaurantId);
+      const categoryId = typeof args.categoryId === 'string' ? args.categoryId : undefined;
+      const itemId = typeof args.itemId === 'string' ? args.itemId : undefined;
+      if (categoryId && !profile.menu.some(i => i.category === categoryId)) throw new RestaurantProblem('invalid_view','Unknown category.');
+      if (itemId && !profile.menu.some(i => i.id === itemId && (!categoryId || i.category === categoryId))) throw new RestaurantProblem('invalid_view','Unknown item.');
+      if (kind === 'item_detail' && !itemId) throw new RestaurantProblem('invalid_view','Select an item first.');
+      if ((kind === 'quote' || kind === 'payment') && (!state.quote || state.quote.expiresAt <= Date.now())) throw new RestaurantProblem('stale_quote','Prepare a current quote first.');
+      if (kind === 'order' && !state.orders.length) throw new RestaurantProblem('invalid_view','No confirmed order.');
+      state.view = {kind:kind as RestaurantState['view']['kind'],categoryId,itemId};
+      state.revision += 1;
+      return {view:state.view,revision:state.revision};
+    }
     case 'getStoreRoute':
       return { route: await findRoute(args.location, args.mode === 'walk' ? 'walk' : 'drive') };
     case 'updateCart': {
@@ -282,11 +320,13 @@ async function applyTool(state: RestaurantState, tool: string, args: Args) {
         throw new RestaurantProblem('invalid_input', 'Provide up to 12 cart lines.');
       }
       const revision = args.revision;
-      const cart = items.map(cartLine);
+      if (state.orders.length) throw new RestaurantProblem('demo_complete', 'Start a new demo to order again.');
+      const cart = items.map(item => cartLine(item, state.restaurantId));
       if (state.revision !== revision) {
         throw new RestaurantProblem('cart_changed', 'Read the latest cart with getMenu before updating.');
       }
       state.cart = cart;
+      state.view = {kind:'cart'};
       state.revision += 1;
       state.quote = undefined;
       return { cart: state.cart, revision: state.revision };
@@ -300,14 +340,20 @@ async function applyTool(state: RestaurantState, tool: string, args: Args) {
       if (!state.quote || state.quote.id !== quoteId || state.quote.expiresAt <= Date.now()) {
         throw new RestaurantProblem('stale_quote', 'Request and read back a new quote before confirming.');
       }
-      const order = { number: 'NP-' + randomBytes(5).toString('hex').toUpperCase(), quote: state.quote, confirmedAt: Date.now() };
+      if (state.quote.specialsVersion !== dailySpecials(state.restaurantId).specialsVersion) throw new RestaurantProblem('stale_quote','Today’s specials changed. Review a new quote.');
+      const payment = state.payments.find(p => p.quoteId === quoteId && p.status === 'approved');
+      if (!payment || payment.amountCents !== state.quote.totalCents) throw new RestaurantProblem('payment_required','Complete the simulated payment in the browser first.');
+      const order = { number: 'DEMO-' + randomBytes(5).toString('hex').toUpperCase(), quote: state.quote, confirmedAt: Date.now() };
       state.orders.push(order);
+      payment.orderNumber = order.number;
+      state.view = {kind:'order'};
       state.cart = [];
       state.quote = undefined;
       state.revision += 1;
       return { order };
     }
     case 'findTables':
+      if (state.restaurantId !== 'north-pier') throw new RestaurantProblem('unavailable','This counter serves takeout only.');
       return findTables(state, args);
     case 'reserveTable':
       return reserveTable(state, args);
@@ -316,7 +362,7 @@ async function applyTool(state: RestaurantState, tool: string, args: Args) {
   }
 }
 
-export async function runRestaurantTool(token: string, tool: string, args: Args) {
+export async function runRestaurantTool(token: string, tool: string, args: Args, scope: Scope = 'tool') {
   const result = await updateRestaurantSession(token, async state => {
     try {
       return await applyTool(state, tool, args);
@@ -325,8 +371,38 @@ export async function runRestaurantTool(token: string, tool: string, args: Args)
       if (error instanceof RestaurantProblem) return error;
       throw error;
     }
-  });
+  }, scope);
   if (result === null) throw new RestaurantProblem('unauthorized', 'The voice tool session has expired.');
+  await notifyRestaurantChange(token, scope);
   if (result instanceof RestaurantProblem) throw result;
+  return result;
+}
+
+export async function approveDemoPayment(token: string, args: Args) {
+  const result = await updateRestaurantSession(token, state => {
+    const quoteId = text(args.quoteId, 'quote ID');
+    const key = text(args.idempotencyKey, 'idempotency key');
+    const sameKey = state.payments.find(p => p.idempotencyKey === key);
+    if (sameKey && sameKey.quoteId !== quoteId) return new RestaurantProblem('idempotency_conflict','Use a new payment key for a different quote.');
+    const existing = state.payments.find(p => p.quoteId === quoteId);
+    if (existing) return {payment:existing, order: state.orders.find(order => order.number === existing.orderNumber)!};
+    const quote = state.quote;
+    if (!quote || quote.id !== quoteId || quote.expiresAt <= Date.now() || quote.revision !== args.revision || quote.specialsVersion !== dailySpecials(state.restaurantId).specialsVersion) return new RestaurantProblem('stale_quote','Review a current quote before payment.');
+    const payment: import('./types').RestaurantPayment = {id:randomBytes(12).toString('hex'),quoteId,idempotencyKey:key,amountCents:quote.totalCents,currency:'USD',status:'approved' as const};
+    // The simulated provider and order store share this atomic session update.
+    // A successful payment can never be committed without its order.
+    const order = { number: 'DEMO-' + randomBytes(5).toString('hex').toUpperCase(), quote, confirmedAt: Date.now() };
+    payment.orderNumber = order.number;
+    state.payments.push(payment);
+    state.orders.push(order);
+    state.cart = [];
+    state.quote = undefined;
+    state.view = { kind: 'order' };
+    state.revision += 1;
+    return {payment, order};
+  }, 'read');
+  if (!result) throw new RestaurantProblem('unauthorized','This session has expired.');
+  if (result instanceof RestaurantProblem) throw result;
+  await notifyRestaurantChange(token,'read');
   return result;
 }

@@ -2,9 +2,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import Redis from 'ioredis';
 import type { RestaurantState } from './types';
 
-type Scope = 'read' | 'tool';
+export type Scope = 'read' | 'tool';
+
+const SESSION_VERSION = 2;
 
 interface RestaurantSession {
+  version: typeof SESSION_VERSION;
   data: RestaurantState;
   readHash: string;
   toolHash?: string;
@@ -64,7 +67,7 @@ async function replace(key: string, previous: string, next: string) {
 }
 
 function sessionKey(token: string) {
-  return 'restaurant:session:' + token.slice(0, 32);
+  return 'restaurant:v2:session:' + token.slice(0, 32);
 }
 
 function digest(token: string) {
@@ -76,24 +79,39 @@ function permits(session: RestaurantSession, token: string, scope: Scope) {
   return session.readExpiresAt > Date.now() && session.readHash === digest(token);
 }
 
-export async function createRestaurantSession() {
+export async function createRestaurantSession(restaurantId = 'north-pier', channel?: string) {
   const id = randomBytes(16).toString('hex');
   const toolToken = id + randomBytes(16).toString('hex');
   const readToken = id + randomBytes(16).toString('hex');
   const now = Date.now();
   const session: RestaurantSession = {
+    version: SESSION_VERSION,
     readHash: digest(readToken), toolHash: digest(toolToken),
     toolExpiresAt: now + toolLifetime, readExpiresAt: now + readLifetime,
-    data: { revision: 0, cart: [], tableOptions: [], orders: [], reservations: [] },
+    data: { restaurantId, sessionId: id, channel, view: { kind: 'categories' }, payments: [], revision: 0, cart: [], tableOptions: [], orders: [], reservations: [] },
   };
   await put(sessionKey(toolToken), JSON.stringify(session), readLifetime);
   return { toolToken, readToken };
 }
 
+// Versioned keys isolate rolling deployments. Old sessions must restart; never
+// upgrade authorization or partially initialize old business records on reads.
+function decodeSession(stored: string): RestaurantSession | null {
+  try {
+    const session = JSON.parse(stored) as RestaurantSession;
+    if (session.version !== SESSION_VERSION || !session.data ||
+        !Array.isArray(session.data.payments) || !Array.isArray(session.data.orders) ||
+        !Array.isArray(session.data.cart) || !session.data.view ||
+        typeof session.data.restaurantId !== 'string' || typeof session.data.sessionId !== 'string') return null;
+    return session;
+  } catch { return null; }
+}
+
 export async function sessionForToken(token: string, scope: Scope) {
   const stored = await get(sessionKey(token));
   if (!stored) return null;
-  const session: RestaurantSession = JSON.parse(stored);
+  const session = decodeSession(stored);
+  if (!session) return null;
   return permits(session, token, scope) ? session : null;
 }
 
@@ -103,7 +121,8 @@ async function changeSession<T>(key: string, change: (session: RestaurantSession
   for (let attempt = 0; attempt < 8; attempt++) {
     const previous = await get(key);
     if (!previous) return null;
-    const session: RestaurantSession = JSON.parse(previous);
+    const session = decodeSession(previous);
+    if (!session) return null;
     const result = await change(session);
     const next = JSON.stringify(session);
     if (next === previous || await replace(key, previous, next)) return result;
@@ -111,9 +130,9 @@ async function changeSession<T>(key: string, change: (session: RestaurantSession
   throw new Error('Restaurant session is busy. Retry the request.');
 }
 
-export function updateRestaurantSession<T>(token: string, change: (state: RestaurantState) => Promise<T> | T) {
+export function updateRestaurantSession<T>(token: string, change: (state: RestaurantState) => Promise<T> | T, scope: Scope = 'tool') {
   return changeSession(sessionKey(token), session =>
-    permits(session, token, 'tool') ? change(session.data) : null);
+    permits(session, token, scope) && (scope !== 'read' || (session.toolHash !== undefined && session.toolExpiresAt > Date.now())) ? change(session.data) : null);
 }
 
 export async function revokeRestaurantTools(toolToken: string) {
@@ -123,11 +142,11 @@ export async function revokeRestaurantTools(toolToken: string) {
 }
 
 export async function bindRestaurantAgent(toolToken: string, agentId: string) {
-  await put('restaurant:agent:' + agentId, sessionKey(toolToken), toolLifetime);
+  await put('restaurant:v2:agent:' + agentId, sessionKey(toolToken), toolLifetime);
 }
 
 export async function revokeRestaurantToolsForAgent(agentId: string) {
-  const key = await get('restaurant:agent:' + agentId);
+  const key = await get('restaurant:v2:agent:' + agentId);
   if (key) await changeSession(key, session => { delete session.toolHash; });
 }
 

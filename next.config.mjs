@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const statefulRoutes = ["/api/generate-agora-token","/api/invite-agent","/api/stop-conversation","/api/restaurant/tools","/api/restaurant/state"];
+const statefulRoutes = ["/api/generate-agora-token","/api/invite-agent","/api/stop-conversation","/api/restaurant/tools","/api/restaurant/state","/api/restaurant/catalog","/api/restaurant/commands","/api/demo-payments"];
 const rootDir = dirname(fileURLToPath(import.meta.url));
 
 /** @type {import('next').NextConfig} */

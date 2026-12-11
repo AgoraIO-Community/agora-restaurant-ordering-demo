@@ -4,7 +4,7 @@
 
 この文書のみ翻訳しています。画面は英語です。会話は英語です。
 
-ボストンの架空の店 North Pier Pizza で、注文や席の予約を試せます。経路と所要時間にはデモデータを使用します。
+North Pier Pizza、Stack Burger、Mesa Bowl の3つの架空レストランで、音声とクリックによる注文を体験できます。当日の特別メニューをサーバーの現地日付から生成し、有効な模擬決済を自動承認します。注文番号を表示してデモを終了します。
 
 **[オンラインデモを試す →](https://agora-restaurant-ordering-demo.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**
 
@@ -61,7 +61,7 @@ cd my-app
 
 ### ローカル実行
 
-業務ツールを使う場合は、レストラン API の公開 HTTPS オリジンを `RESTAURANT_TOOL_ORIGIN` に設定し、Vercel 環境に `REDIS_URL` を設定します。カート、注文、空席は通話ごとに管理します。既定ではメニューの案内と注文の下書きを試せます。
+`RESTAURANT_TOOL_ORIGIN`、`AGORA_CUSTOMER_ID`、`AGORA_CUSTOMER_SECRET` と3つの `RESTAURANT_*_VOICE_ID` を設定してください。Vercel には `REDIS_URL` が必要です。画面は RTM で更新し、定期ポーリングしません。決済サービスやカード入力は不要です。厨房シミュレーション・注文追跡・キャンセルは対象外です。[RECIPE](RECIPE.md) を参照してください。
 
 Node.js 24、pnpm 9.15.9、Conversational AI を有効にした [Agora プロジェクト](https://console.agora.io/)が必要です。
 
@@ -132,7 +132,7 @@ flowchart TB
   Reference[同梱のシナリオ資料] -->|プロンプトのコンテキスト| Server
 ```
 
-Next.js がブラウザー用トークンを発行し、Agora Agent の起動時にシナリオの指示を渡します。会話はプロンプトに基づき、実際の業務システムには接続していません。詳細は [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
+Next.js は起動時にレストラン・日付・特別メニューを渡します。Agent ツールがサーバーでカートと注文を処理し、RTM で画面を更新します。模擬決済後に注文番号を表示します。詳細は [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
 
 <a id="faq-and-limitations"></a>
 
@@ -164,7 +164,7 @@ I would like two Garden Pizzas for delivery.
 
 ### 実際の業務に近づけるにはどうしますか？
 
-[RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm)、[ツール呼び出し](https://docs.agora.io/en/ai/build/tools/custom-tools)、[MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools) で独自のナレッジベースや業務サービスに接続します。 ツールを追加する際は [Agent 設定](app/api/invite-agent/route.ts)で `advancedFeatures.enable_tools` を `true` にします。
+[RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm)、[ツール呼び出し](https://docs.agora.io/en/ai/build/tools/custom-tools)、[MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools) で独自のナレッジベースや業務サービスに接続します。 ツールは [Agent 設定](app/api/invite-agent/route.ts)ですでに有効です。実サービスにはサーバーアダプターを置き換えて接続します。
 
 ### 自分の用途に合わせるにはどうしますか？
 
@@ -187,3 +187,9 @@ I would like two Garden Pizzas for delivery.
 - **[Recipes](https://recipes.agora.io/)：** Agora のデモや連携例を探せます。
 - **[Docs](https://docs.agora.io/en/ai)：** 音声 Agent の構築と拡張を学べます。
 - **[Console](https://console.agora.io/)：** プロジェクト、認証情報、使用量を管理します。
+
+### 決済とアップグレード
+
+模擬決済の承認と注文作成は、サーバー上の一つのアトミック操作で完了します。再試行は同じ注文を返し、完了したセッションの再見積もりは拒否されます。画面操作は通話ごとのコンテキスト ID で Agent に通知され、ユーザーの字幕には表示されません。v2 への更新後、古い Redis セッションは再開始が必要です。
+
+`pnpm run doctor` は HTTPS ツール URL、RTM 認証情報、3 種類の音声 ID を確認します。環境変数は `.env.local` より優先され、秘密値は表示しません。フロントエンド分離やプロキシ構成では `RESTAURANT_BROWSER_ORIGIN` を指定してください。ローカルブラウザーでは HTTP localhost が利用できます。`0.0.0.0` にバインドした直接ホスティングはブラウザーの Host を使い、任意の転送ヘッダーを認可には使用しません。

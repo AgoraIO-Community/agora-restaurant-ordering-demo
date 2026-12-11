@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-Order for dine-in, pickup, or delivery, or reserve a table at the fictional North Pier Pizza in Boston.
+Order by voice or click at three fictional restaurants: North Pier Pizza, Stack Burger and Mesa Bowl. Daily specials, server tools and an automatically approved simulated payment lead to a final order number.
 
 **[Try the live demo →](https://agora-restaurant-ordering-demo.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**
 
@@ -21,9 +21,10 @@ Order for dine-in, pickup, or delivery, or reserve a table at the fictional Nort
 
 ## Features
 
-- Explore the sample menu and choose dishes and quantities.
+- Browse three profile-specific menus, required modifiers and dynamically dated specials.
 - Choose a dining option and revise the order during the conversation.
-- Review and confirm simulated orders or table reservations when business tools are configured.
+- Review a server quote, tap Pay (simulated), and finish at the order number. No card information or payment provider is needed.
+- Receive RTM-driven state updates without interval polling; reconnect and explicit retry recover state.
 - **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
@@ -75,7 +76,7 @@ NEXT_AGORA_APP_CERTIFICATE=your_agora_app_certificate
 
 You don’t need separate API keys for the default speech and language models. Put the App Certificate in `.env.local` and never expose it in browser code.
 
-Set `RESTAURANT_TOOL_ORIGIN` to the public HTTPS origin serving the restaurant API and configure `REDIS_URL` on Vercel for business tool callbacks. The default configuration supports menu questions and spoken drafts. See [env.local.example](env.local.example) for the configuration template.
+Set `RESTAURANT_TOOL_ORIGIN` to the public HTTPS origin serving the restaurant API and configure `REDIS_URL` on Vercel for business tool callbacks. Ordering startup requires the tool origin and server RTM credentials. Configure `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET` and the three `RESTAURANT_*_VOICE_ID` values. There is no conversation-only fallback. See [env.local.example](env.local.example) for the configuration template.
 
 **2. Start the app**
 
@@ -149,7 +150,7 @@ Yes. Open Inspector and select **Export session evidence** to download the curre
 
 ### How do I make this demo more realistic?
 
-Connect your own knowledge base and business services using [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm), [tool calling](https://docs.agora.io/en/ai/build/tools/custom-tools), or [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools). When adding tools, set `advancedFeatures.enable_tools` to `true` in [Agent setup](app/api/invite-agent/route.ts).
+Connect your own knowledge base and business services using [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm), [tool calling](https://docs.agora.io/en/ai/build/tools/custom-tools), or [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools). Tools are already enabled in [Agent setup](app/api/invite-agent/route.ts); replace the server adapters to integrate your services.
 
 ### How do I adapt this demo to my own use case?
 
@@ -170,3 +171,9 @@ This scenario draws on the [LiveKit homepage examples](https://github.com/liveki
 - **[Recipes](https://recipes.agora.io/):** Explore more Agora demos and integrations.
 - **[Docs](https://docs.agora.io/en/ai):** Learn how to build and extend voice agents.
 - **[Console](https://console.agora.io/):** Create projects and manage credentials and usage.
+
+### Checkout and upgrade behavior
+
+Simulated payment approval and order creation are one atomic server operation. Retries return the same order; re-quoting a completed session is rejected. Browser action instructions reach the agent but are excluded from customer captions using per-call context IDs. Older Redis sessions require a restart after upgrading to schema v2.
+
+`pnpm run doctor` checks the callback origin, RTM credentials and all three profile voice IDs, in addition to Agora App ID/certificate. Environment variables override `.env.local`; values are never printed. For separate frontend/backend or proxy hosting set `RESTAURANT_BROWSER_ORIGIN` explicitly. Direct standalone hosting supports the browser Host even when the server binds to `0.0.0.0`. Forwarded headers are not trusted as authorization.

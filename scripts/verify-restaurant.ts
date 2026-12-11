@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { GET } from '../app/api/restaurant/state/route';
 import { POST } from '../app/api/restaurant/tools/route';
 import { createRestaurantSession } from '../lib/restaurant/store';
+import { approveDemoPayment } from '../lib/restaurant/business';
 import type { RestaurantState } from '../lib/restaurant/types';
 
 type Session = Awaited<ReturnType<typeof createRestaurantSession>>;
@@ -16,6 +17,10 @@ async function invoke(token: string, tool: string, args: Record<string, unknown>
 }
 
 async function call(session: Session, tool: string, args: Record<string, unknown> = {}) {
+  if (tool === 'placeOrder') {
+    const state = await snapshotFor(session.readToken);
+    if (state.quote?.id === args.quoteId) await approveDemoPayment(session.readToken,{quoteId:args.quoteId,revision:state.quote?.revision,idempotencyKey:'test-'+args.quoteId}).catch(()=>{});
+  }
   const response = await invoke(session.toolToken, tool, args);
   assert.equal(response.status, 200);
   return response.json();
@@ -156,7 +161,7 @@ async function main() {
   await verifyDineIn();
   await verifyFlexibleTableSearch();
   await verifyRejectedOrExpiredRequests();
-  const a = await createRestaurantSession();
+  let a = await createRestaurantSession();
   const b = await createRestaurantSession();
   assert.equal((await invoke(a.readToken, 'getMenu', {})).status, 401);
   assert.equal((await GET(new Request('http://localhost', {
@@ -179,8 +184,9 @@ async function main() {
   const largePickup = await call(a, 'quoteOrder', { fulfillment: 'pickup' });
   assert.ok(largePickup.quote.prepMinutes > pickup.quote.prepMinutes);
   const placedPickup = await call(a, 'placeOrder', { quoteId: largePickup.quote.id });
-  assert.ok(placedPickup.order.number.startsWith('NP-'));
+  assert.ok(placedPickup.order.number.startsWith('DEMO-'));
 
+  a = await createRestaurantSession();
   const revision = (await call(a, 'getMenu')).revision;
   await call(a, 'updateCart', { revision, items: [item] });
   const route = await call(a, 'getStoreRoute', { location: 'Copley Square', mode: 'walk' });
@@ -222,14 +228,19 @@ async function main() {
   assert.ok((await call(newCall, 'findTables', bookingArgs)).proposal);
   const read = await GET(new Request('http://localhost', { headers: { Authorization: 'Bearer ' + a.readToken } }));
   const snapshot = await read.json() as RestaurantState;
-  assert.equal(snapshot.orders.length, 2);
-  assert.equal(snapshot.orders[1].quote.fulfillment, 'delivery');
+  assert.equal(snapshot.orders.length, 1);
+  assert.equal(snapshot.orders[0].quote.fulfillment, 'delivery');
   assert.deepEqual(snapshot.cart, []);
   assert.equal(snapshot.reservations.length, 1);
 
+  process.env.AGORA_CUSTOMER_ID = 'test';
+  process.env.AGORA_CUSTOMER_SECRET = 'test';
+  process.env.RESTAURANT_PIZZA_VOICE_ID = 'test-voice';
   process.env.RESTAURANT_TOOL_ORIGIN = 'https://restaurant.example.com';
   process.env.NEXT_PUBLIC_AGORA_APP_ID = '0123456789abcdef0123456789abcdef';
   process.env.NEXT_AGORA_APP_CERTIFICATE = 'fedcba9876543210fedcba9876543210';
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({result:'success'}),{status:200})) as typeof fetch;
   const start = (await import('../app/api/invite-agent/route')).POST;
   const create = Agent.prototype.createSession;
   let captured: Agent | undefined;
@@ -247,7 +258,7 @@ async function main() {
     const tool = captured?.llm?.tools?.find(definition => definition.function.name === 'getMenu');
     assert.equal(tool?.server.url, 'https://restaurant.example.com/api/restaurant/tools');
     assert.equal(tool?.server.body?.args, '{{args.input}}');
-    assert.match(captured?.instructions || '', /placeOrder/);
+    assert.match(captured?.instructions || '', /atomically approves the simulation and creates the order/);
     const toolToken = tool?.server.headers?.Authorization.slice('Bearer '.length);
     assert.ok(toolToken);
     assert.notEqual(toolToken, result.restaurant_read_token);
@@ -273,6 +284,7 @@ async function main() {
     }))).status, 200);
   } finally {
     Agent.prototype.createSession = create;
+    globalThis.fetch = originalFetch;
   }
   console.log('Restaurant pickup, delivery, stale quotes, idempotency, table capacity, and Agora tool registration passed.');
 }

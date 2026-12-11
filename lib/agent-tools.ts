@@ -5,14 +5,15 @@ const integer = { type: 'integer' };
 const stringList = { type: 'array', items: string };
 const item = {
   type: 'object',
-  properties: { itemId: string, size: string, quantity: integer, removeToppings: stringList, extraToppings: stringList },
+  properties: { itemId: string, size: string, quantity: integer, removeToppings: stringList, extraToppings: stringList, modifiers: {type:'object',additionalProperties:{anyOf:[stringList,string]}} },
   required: ['itemId', 'size', 'quantity'],
 };
 type ToolDefinition = [name: string, description: string, properties: Record<string, unknown>, required?: string[]];
 
 const definitions: ToolDefinition[] = [
   ['getMenu', 'Get item IDs, sizes, toppings, prices, inventory, hours and the current cart revision.', {}],
-  ['updateCart', 'Replace the entire cart with its latest intended lines. Use the latest revision from getMenu or updateCart.', {
+  ['showMenuView', 'Show categories, items, item details, cart, quote, or browser payment. Viewing never adds an item or confirms payment.', {revision:integer,kind:{type:'string',enum:['categories','items','item_detail','cart','quote','payment','order']},categoryId:string,itemId:string}, ['kind','revision']],
+  ['updateCart', 'Replace the entire cart with its latest intended lines. Use the latest revision from getMenu or updateCart. For menu modifier groups, use option IDs in arrays, for example modifiers: {protein: [chicken], rice: [white-rice], beans: [black-beans]}. A single option string is also accepted and normalized.', {
     revision: integer, items: { type: 'array', items: item },
   }, ['revision', 'items']],
   ['getStoreRoute', 'Get a simulated route to the Boston store from a demo location.', {
@@ -22,7 +23,7 @@ const definitions: ToolDefinition[] = [
     fulfillment: { type: 'string', enum: ['pickup', 'delivery', 'dine-in'] }, location: string,
     reservationNumber: string, alreadySeated: { type: 'boolean' },
   }, ['fulfillment']],
-  ['placeOrder', 'Submit the current quote after the customer explicitly agrees to the read-back.', {
+  ['placeOrder', 'Retrieve the already confirmed order for a quote after browser simulated checkout. The browser payment request creates the order atomically. Never submit a new payment by voice. If payment_required, show payment view and wait.', {
     quoteId: string,
   }, ['quoteId']],
   ['findTables', 'Find available tables or nearby alternatives. If the caller is flexible about the date, omit it to search upcoming dates. Use returned options when the exact time has no proposal.', {

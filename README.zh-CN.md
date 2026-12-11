@@ -4,7 +4,7 @@
 
 本文仅翻译文档；应用界面使用英语。语音对话使用英语。
 
-在波士顿的虚构餐厅 North Pier Pizza 点餐或订桌。路线时间使用演示数据。
+通过语音或点击，在 North Pier Pizza、Stack Burger 和 Mesa Bowl 三家虚构餐厅点餐。每日特价由服务器当地日期动态生成；模拟支付对有效请求自动批准，显示订单号后结束演示。
 
 **[在线试用 →](https://agora-restaurant-ordering-demo.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**
 
@@ -61,7 +61,7 @@ cd my-app
 
 ### 本地运行
 
-将 `RESTAURANT_TOOL_ORIGIN` 设为餐厅 API 的公开 HTTPS 地址，并在 Vercel 环境中配置 `REDIS_URL`。每通电话独立保存购物车、订单和桌位库存。默认提供菜单查询和口头草稿。
+配置 `RESTAURANT_TOOL_ORIGIN`、`AGORA_CUSTOMER_ID`、`AGORA_CUSTOMER_SECRET` 及三个 `RESTAURANT_*_VOICE_ID`；Vercel 需配置 `REDIS_URL`。浏览器通过 RTM 更新状态，不使用定时轮询。无需支付平台或银行卡；不包含厨房模拟、订单追踪或取消。详见 [RECIPE](RECIPE.md)。
 
 需要 Node.js 24、pnpm 9.15.9，以及已启用 Conversational AI 的 [Agora 项目](https://console.agora.io/)。
 
@@ -118,7 +118,7 @@ Community 官方演示站通过 GitHub Actions 在验证通过后部署生产环
 1. 选择 **Talk to the order desk** 并允许麦克风访问。
 2. 试说 “I would like two Garden Pizzas for delivery.”
 3. 接着说 “Change that to one Garden Pizza and make it pickup.”
-4. 请助手复述，检查口头草稿是否采用更新后的要求。
+4. 检查报价，点击模拟支付；有效请求自动批准，订单号显示后结束演示。
 
 ### 架构
 
@@ -132,7 +132,7 @@ flowchart TB
   Reference[内置场景参考资料] -->|提示词上下文| Server
 ```
 
-Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令。对话行为由提示词驱动，未连接实时业务系统。详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+Next.js 启动 Agora Agent 时注入餐厅、日期和特价信息。Agent 工具调用服务器处理菜单、购物车和订单；浏览器通过 RTM 获取更新，模拟支付后显示订单号。详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 <a id="faq-and-limitations"></a>
 
@@ -164,7 +164,7 @@ I would like two Garden Pizzas for delivery.
 
 ### 如何让演示更贴近真实业务？
 
-通过 [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm)、[工具调用](https://docs.agora.io/en/ai/build/tools/custom-tools)或 [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools) 连接自己的知识库和业务服务。 添加工具时，在 [Agent 配置](app/api/invite-agent/route.ts)中将 `advancedFeatures.enable_tools` 设为 `true`。
+通过 [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm)、[工具调用](https://docs.agora.io/en/ai/build/tools/custom-tools)或 [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools) 连接自己的知识库和业务服务。 工具已在 [Agent 配置](app/api/invite-agent/route.ts)启用。替换服务器适配器即可连接真实服务。
 
 ### 如何适配自己的场景？
 
@@ -187,3 +187,9 @@ I would like two Garden Pizzas for delivery.
 - **[Recipes](https://recipes.agora.io/)：** 探索更多 Agora 演示与集成。
 - **[Docs](https://docs.agora.io/en/ai)：** 学习构建和扩展语音 Agent。
 - **[Console](https://console.agora.io/)：** 创建项目，管理凭据和用量。
+
+### 结算与升级
+
+模拟支付批准和订单创建在同一个服务器原子操作中完成。重试返回相同订单；完成后的会话不能重新报价。页面操作通过每次通话独立的上下文标识通知 Agent，不显示为用户字幕。升级到 v2 会话结构后，旧 Redis 会话需要重新开始。
+
+`pnpm run doctor` 会检查 HTTPS 工具回调地址、RTM 凭据和三个餐厅语音 ID。环境变量优先于 `.env.local`，不会输出密钥值。前后端分离或代理部署需明确配置 `RESTAURANT_BROWSER_ORIGIN`；本地浏览器可使用 HTTP localhost。服务器绑定 `0.0.0.0` 时，直接部署使用浏览器 Host；不信任任意转发请求头进行授权。

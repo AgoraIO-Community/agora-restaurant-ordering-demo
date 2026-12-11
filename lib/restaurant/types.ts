@@ -10,6 +10,7 @@ export interface CartLine {
   removeToppings: string[];
   extraToppings: string[];
   unitCents: number;
+  modifiers?: Record<string, string[]>;
 }
 
 export interface OrderQuote {
@@ -30,6 +31,8 @@ export interface OrderQuote {
   scheduledPrepAt?: string;
   scheduledPrepTimeLabel?: string;
   expiresAt: number;
+  specialsVersion?: string;
+  revision?: number;
   route?: RestaurantRoute;
 }
 
@@ -55,7 +58,14 @@ export interface TableReservation {
   slot: TableProposal;
 }
 
+export interface RestaurantPayment { id: string; quoteId: string; idempotencyKey: string; amountCents: number; currency: string; status: 'approved'; orderNumber?: string }
+export interface RestaurantView { kind: 'categories' | 'items' | 'item_detail' | 'cart' | 'quote' | 'payment' | 'order'; categoryId?: string; itemId?: string }
 export interface RestaurantState {
+  restaurantId: string;
+  sessionId: string;
+  channel?: string;
+  view: RestaurantView;
+  payments: RestaurantPayment[];
   revision: number;
   cart: CartLine[];
   quote?: OrderQuote;

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import nextConfig from '../next.config.mjs';
 
-const statefulRoutes = ["/api/generate-agora-token","/api/invite-agent","/api/stop-conversation","/api/restaurant/tools","/api/restaurant/state"];
+const statefulRoutes = ["/api/generate-agora-token","/api/invite-agent","/api/stop-conversation","/api/restaurant/tools","/api/restaurant/state","/api/restaurant/catalog","/api/restaurant/commands","/api/demo-payments"];
 delete process.env.DEMO_STATEFUL_API_ORIGIN;
 assert.deepEqual((await nextConfig.rewrites()).beforeFiles, []);
 process.env.DEMO_STATEFUL_API_ORIGIN = 'https://stateful-demo.example.test/';
@@ -42,9 +42,10 @@ assert.match(read('postcss.config.mjs'), /@tailwindcss\/postcss/);
 for (const file of ['app/page.tsx', 'components/LandingPage.tsx']) {
   assert.ok(!/entry=recipes|skipEntryDialog/.test(read(file)), 'Do not couple entry behavior to Recipes: ' + file);
 }
-for (const field of ['recognition.model', 'recognition.language', 'reasoning.model', 'synthesis.model', 'synthesis.voice']) {
+for (const field of ['recognition.model', 'recognition.language', 'reasoning.model', 'synthesis.model']) {
   assert.ok(read('app/api/invite-agent/route.ts').includes('RUNTIME_PROFILE.' + field), 'Invite must consume runtime-profile: ' + field);
 }
+assert.ok(read('app/api/invite-agent/route.ts').includes('requireEnv(profile.voiceEnv)'), 'Each restaurant uses its configured voice.');
 for (const command of ['verify:signal', 'verify:inspection']) {
   assert.ok(pkg.scripts[command], 'Missing public runtime check: ' + command);
 }

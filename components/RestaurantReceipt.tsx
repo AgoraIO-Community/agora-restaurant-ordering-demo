@@ -77,7 +77,6 @@ export function RestaurantTranscript({
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
-    let timer: number | undefined;
     async function read() {
       try {
         const response = await fetch('/api/restaurant/state', {
@@ -98,12 +97,10 @@ export function RestaurantTranscript({
       } catch {
         if (!controller.signal.aborted) setError('The demo details are temporarily unavailable.');
       }
-      if (active && !controller.signal.aborted) timer = window.setTimeout(read, 1500);
     }
     void read();
     return () => {
       controller.abort();
-      window.clearTimeout(timer);
     };
   }, [token, active]);
 
