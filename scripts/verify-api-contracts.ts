@@ -22,6 +22,8 @@ process.env.RESTAURANT_TOOL_ORIGIN = 'https://tools.example.test';
 process.env.AGORA_CUSTOMER_ID = 'test';
 process.env.AGORA_CUSTOMER_SECRET = 'test';
 process.env.RESTAURANT_PIZZA_VOICE_ID = 'test-voice';
+process.env.RESTAURANT_BURGER_VOICE_ID = 'test-voice';
+process.env.RESTAURANT_MEXICAN_VOICE_ID = 'test-voice';
 process.env.NEXT_PUBLIC_AGORA_APP_ID = '0123456789abcdef0123456789abcdef';
 process.env.NEXT_AGORA_APP_CERTIFICATE = 'fedcba9876543210fedcba9876543210';
 

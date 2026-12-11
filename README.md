@@ -171,3 +171,9 @@ This scenario draws on the [LiveKit homepage examples](https://github.com/liveki
 - **[Recipes](https://recipes.agora.io/):** Explore more Agora demos and integrations.
 - **[Docs](https://docs.agora.io/en/ai):** Learn how to build and extend voice agents.
 - **[Console](https://console.agora.io/):** Create projects and manage credentials and usage.
+
+### Checkout and upgrade behavior
+
+Simulated payment approval and order creation are one atomic server operation. Retries return the same order; re-quoting a completed session is rejected. Browser action instructions reach the agent but are excluded from customer captions using per-call context IDs. Older Redis sessions require a restart after upgrading to schema v2.
+
+`pnpm run doctor` checks the callback origin, RTM credentials and all three profile voice IDs, in addition to Agora App ID/certificate. Environment variables override `.env.local`; values are never printed. For separate frontend/backend or proxy hosting set `RESTAURANT_BROWSER_ORIGIN` explicitly. Direct standalone hosting supports the browser Host even when the server binds to `0.0.0.0`. Forwarded headers are not trusted as authorization.

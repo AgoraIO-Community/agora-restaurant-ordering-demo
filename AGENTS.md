@@ -6,4 +6,6 @@ Three fictional restaurants are defined in `lib/restaurant/catalog.ts`. The same
 
 Use `RESTAURANT_TOOL_ORIGIN` for public HTTPS tool callbacks, `REDIS_URL` for shared hosted state, and `AGORA_CUSTOMER_ID`/`AGORA_CUSTOMER_SECRET` for server RTM publishing. Each profile has an explicit supported voice ID in env.local.example. Browser controls use read-scoped authorization and shared business handlers; tool bearer never reaches the browser. No periodic state polling.
 
-Payment is an always-approved local server stub for valid quotes. No cards, real payment provider, kitchen simulation or post-order management. End at the server order number. Keep atomic idempotency, quote freshness and authorization checks. Update RECIPE, ARCHITECTURE and localized READMEs when behavior changes.
+Payment is an always-approved local server stub for valid quotes; approval and order creation commit atomically. No cards, real payment provider, kitchen simulation or post-order management. End at the server order number. Keep atomic idempotency, quote freshness and authorization checks. Update RECIPE, ARCHITECTURE and localized READMEs when behavior changes.
+
+Session schema v2 deliberately rejects old sessions with a restart flow. Keep application-context provenance out of customer captions; do not filter arbitrary spoken phrases. Doctor and invite share lib/restaurant/config.mjs. Run verify:takeout-review for checkout interleavings, standalone Host/Origin behavior, schema rejection and caption/doctor regressions.

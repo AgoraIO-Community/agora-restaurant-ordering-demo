@@ -187,3 +187,9 @@ I would like two Garden Pizzas for delivery.
 - **[Recipes](https://recipes.agora.io/)：** 探索更多 Agora 演示与集成。
 - **[Docs](https://docs.agora.io/en/ai)：** 学习构建和扩展语音 Agent。
 - **[Console](https://console.agora.io/)：** 创建项目，管理凭据和用量。
+
+### 结算与升级
+
+模拟支付批准和订单创建在同一个服务器原子操作中完成。重试返回相同订单；完成后的会话不能重新报价。页面操作通过每次通话独立的上下文标识通知 Agent，不显示为用户字幕。升级到 v2 会话结构后，旧 Redis 会话需要重新开始。
+
+`pnpm run doctor` 会检查 HTTPS 工具回调地址、RTM 凭据和三个餐厅语音 ID。环境变量优先于 `.env.local`，不会输出密钥值。前后端分离或代理部署需明确配置 `RESTAURANT_BROWSER_ORIGIN`；本地浏览器可使用 HTTP localhost。服务器绑定 `0.0.0.0` 时，直接部署使用浏览器 Host；不信任任意转发请求头进行授权。

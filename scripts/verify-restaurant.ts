@@ -258,7 +258,7 @@ async function main() {
     const tool = captured?.llm?.tools?.find(definition => definition.function.name === 'getMenu');
     assert.equal(tool?.server.url, 'https://restaurant.example.com/api/restaurant/tools');
     assert.equal(tool?.server.body?.args, '{{args.input}}');
-    assert.match(captured?.instructions || '', /placeOrder/);
+    assert.match(captured?.instructions || '', /atomically approves the simulation and creates the order/);
     const toolToken = tool?.server.headers?.Authorization.slice('Bearer '.length);
     assert.ok(toolToken);
     assert.notEqual(toolToken, result.restaurant_read_token);

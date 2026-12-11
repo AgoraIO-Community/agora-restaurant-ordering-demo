@@ -49,6 +49,7 @@ import {
   type TurnMeasurement,
 } from '@/lib/inspection';
 import { RestaurantWorkspace } from './RestaurantWorkspace';
+import { ApplicationContext } from '@/lib/restaurant/application-context';
 import { RestaurantCaptions } from './RestaurantCaptions';
 import type { ConversationComponentProps } from '@/types/conversation';
 
@@ -112,6 +113,8 @@ export default function ConversationComponent({
   onActivityChange,
   onInspectionChange,
 }: ConversationComponentProps) {
+  const [applicationContext] = useState(() => new ApplicationContext());
+  const prepareApplicationContext = useCallback((message: string) => applicationContext.prepare(message), [applicationContext]);
   const completion = useRef<{ number: string; seenSpeaking: boolean; finished: boolean } | null>(null);
   const completionTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const completionStop = useRef(onEndConversation);
@@ -510,8 +513,8 @@ export default function ConversationComponent({
   // so the transcript panel renders user messages on the correct side.
   // Also normalize punctuation spacing for display when upstream text arrives compacted.
   const transcript = useMemo(() => {
-    return normalizeTranscript(rawTranscript, String(client.uid));
-  }, [rawTranscript, client.uid]);
+    return normalizeTranscript(applicationContext.visible(rawTranscript, agentUID), String(client.uid));
+  }, [rawTranscript, client.uid, applicationContext, agentUID]);
 
   // Completed (END + INTERRUPTED) messages shown as history.
   // INTERRUPTED must be included — if the agent's first turn is cut off,
@@ -751,7 +754,7 @@ export default function ConversationComponent({
       }
       transcriptPanel={
         <>
-          <RestaurantWorkspace token={restaurantReadToken} restaurantId={restaurantId} rtmClient={rtmClient} onOrderComplete={handleOrderComplete} onSwitchRestaurant={() => void onEndConversation()} />
+          <RestaurantWorkspace prepareApplicationContext={prepareApplicationContext} token={restaurantReadToken} restaurantId={restaurantId} rtmClient={rtmClient} onOrderComplete={handleOrderComplete} onSwitchRestaurant={() => void onEndConversation()} />
           <RestaurantCaptions messages={currentInProgressMessage ? [...messageList, currentInProgressMessage] : messageList} agentUID={agentUID} hidden={!conversationOpen} />
           {!conversationOpen ? (
             <div className="demo-hidden-transcript">

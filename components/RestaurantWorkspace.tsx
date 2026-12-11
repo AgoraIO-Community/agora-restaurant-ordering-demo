@@ -34,7 +34,8 @@ export function RestaurantMenuPreview({ restaurantId }: { restaurantId: string }
   </div>;
 }
 
-export function RestaurantWorkspace({ token, restaurantId, rtmClient, onOrderComplete, onSwitchRestaurant }: {
+export function RestaurantWorkspace({ token, restaurantId, rtmClient, onOrderComplete, onSwitchRestaurant, prepareApplicationContext }: {
+  prepareApplicationContext: (message: string) => string;
   token?: string | null; restaurantId: string; rtmClient: RTMClient; onOrderComplete: (number: string) => void; onSwitchRestaurant: () => void;
 }) {
   const [catalog, setCatalog] = useState<RestaurantCatalog | null>(null);
@@ -119,7 +120,7 @@ export function RestaurantWorkspace({ token, restaurantId, rtmClient, onOrderCom
       const { AgoraVoiceAI, ChatMessageType, ChatMessagePriority } = await import('agora-agent-client-toolkit');
       await AgoraVoiceAI.getInstance().sendText(String(DEFAULT_AGENT_UID), {
         messageType: ChatMessageType.TEXT, priority: ChatMessagePriority.APPEND,
-        responseInterruptable: true, text: message,
+        responseInterruptable: true, text: prepareApplicationContext(message),
       });
       retryMessage.current = '';
       setContextError('');
@@ -159,8 +160,7 @@ export function RestaurantWorkspace({ token, restaurantId, rtmClient, onOrderCom
     if (paymentKey.current?.quote !== quote.id) paymentKey.current = { quote: quote.id, key: crypto.randomUUID() };
     setPending(true); setError('');
     try {
-      await request('/api/demo-payments', { quoteId: quote.id, revision: quote.revision, idempotencyKey: paymentKey.current.key });
-      const result = await request('/api/restaurant/commands', { tool: 'placeOrder', args: { quoteId: quote.id } });
+      const result = await request('/api/demo-payments', { quoteId: quote.id, revision: quote.revision, idempotencyKey: paymentKey.current.key });
       if (result.agentMessage) await sendContext(result.agentMessage);
     } catch (error) { setError(error instanceof Error ? error.message : 'Unable to confirm. Retry the same payment.'); await refresh().catch(() => {}); }
     finally { setPending(false); }

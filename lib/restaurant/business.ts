@@ -87,7 +87,8 @@ function cartLine(value: unknown, restaurantId: string, now = Date.now()): CartL
   const modifiers: Record<string, string[]> = {};
   let modifierCents = 0;
   for (const group of spec.modifierGroups) {
-    const selected = options(rawModifiers[group.id], group.options.filter(o => o.available !== false).map(o => o.id), group.name);
+    const raw = rawModifiers[group.id];
+    const selected = options(typeof raw === 'string' ? [raw] : raw, group.options.filter(o => o.available !== false).map(o => o.id), group.name);
     if (selected.length < group.min || selected.length > group.max) throw new RestaurantProblem('required_modifier', `Choose ${group.min} to ${group.max} options for ${group.name}.`);
     modifiers[group.id] = selected;
     modifierCents += selected.reduce((sum, id) => sum + group.options.find(o => o.id === id)!.priceCents, 0);
@@ -134,6 +135,7 @@ async function quoteOrder(state: RestaurantState, args: Args) {
     throw new RestaurantProblem('invalid_input', 'Ask whether the order is for dine-in, pickup, or delivery.');
   }
 
+  if (state.orders.length) throw new RestaurantProblem('demo_complete', 'This order is complete. Start a new demo to order again.');
   if (!state.cart.length) throw new RestaurantProblem('empty_cart', 'Add the requested items first.');
   state.quote = undefined;
   state.revision += 1;
@@ -383,13 +385,21 @@ export async function approveDemoPayment(token: string, args: Args) {
     const sameKey = state.payments.find(p => p.idempotencyKey === key);
     if (sameKey && sameKey.quoteId !== quoteId) return new RestaurantProblem('idempotency_conflict','Use a new payment key for a different quote.');
     const existing = state.payments.find(p => p.quoteId === quoteId);
-    if (existing) return {payment:existing};
+    if (existing) return {payment:existing, order: state.orders.find(order => order.number === existing.orderNumber)!};
     const quote = state.quote;
     if (!quote || quote.id !== quoteId || quote.expiresAt <= Date.now() || quote.revision !== args.revision || quote.specialsVersion !== dailySpecials(state.restaurantId).specialsVersion) return new RestaurantProblem('stale_quote','Review a current quote before payment.');
-    const payment = {id:randomBytes(12).toString('hex'),quoteId,idempotencyKey:key,amountCents:quote.totalCents,currency:'USD',status:'approved' as const};
+    const payment: import('./types').RestaurantPayment = {id:randomBytes(12).toString('hex'),quoteId,idempotencyKey:key,amountCents:quote.totalCents,currency:'USD',status:'approved' as const};
+    // The simulated provider and order store share this atomic session update.
+    // A successful payment can never be committed without its order.
+    const order = { number: 'DEMO-' + randomBytes(5).toString('hex').toUpperCase(), quote, confirmedAt: Date.now() };
+    payment.orderNumber = order.number;
     state.payments.push(payment);
+    state.orders.push(order);
+    state.cart = [];
+    state.quote = undefined;
+    state.view = { kind: 'order' };
     state.revision += 1;
-    return {payment};
+    return {payment, order};
   }, 'read');
   if (!result) throw new RestaurantProblem('unauthorized','This session has expired.');
   if (result instanceof RestaurantProblem) throw result;

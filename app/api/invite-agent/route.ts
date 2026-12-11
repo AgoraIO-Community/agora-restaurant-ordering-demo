@@ -13,7 +13,7 @@ import { DEFAULT_AGENT_UID, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 import { getScenarioConfig, getScenarioPrompt } from '@/lib/agent-config';
 import { restaurantProfile } from '@/lib/restaurant/catalog';
-import { restaurantRtmEnabled } from '@/lib/restaurant/events';
+import { requireRestaurantConfig } from '@/lib/restaurant/config.mjs';
 import { getScenarioTools } from '@/lib/agent-tools';
 import { bindRestaurantAgent, createRestaurantSession, revokeRestaurantTools } from '@/lib/restaurant/store';
 
@@ -55,9 +55,8 @@ export async function POST(request: NextRequest) {
     const scenario = getScenarioConfig();
     const profile = restaurantProfile(body.restaurant_id ?? 'north-pier');
     const greeting = `Welcome to ${profile.business}. What would you like today?`;
-    const toolOrigin = process.env.RESTAURANT_TOOL_ORIGIN;
-    if (!toolOrigin) throw new Error('RESTAURANT_TOOL_ORIGIN is required for ordering.');
-    if (!restaurantRtmEnabled()) throw new Error('Configure AGORA_CUSTOMER_ID and AGORA_CUSTOMER_SECRET for restaurant RTM updates.');
+    requireRestaurantConfig();
+    const toolOrigin = process.env.RESTAURANT_TOOL_ORIGIN!.trim();
     if (toolOrigin) restaurantSession = await createRestaurantSession(profile.id, channel_name);
     const scenarioTools = getScenarioTools(toolOrigin, restaurantSession?.toolToken);
     const toolsEnabled = scenarioTools.length > 0;

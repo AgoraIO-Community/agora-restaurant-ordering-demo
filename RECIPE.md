@@ -14,7 +14,7 @@ Run `pnpm install --frozen-lockfile`, `pnpm dev`, then visit the local page. Sel
 
 ## 4. Walkthrough
 
-Ask for today's special, open an item and customize it by voice or click. Review the quote, confirm and click **Pay (simulated)**. Every valid payment approves. The server creates one order and RTM updates the final order number. No money, food order or kitchen action occurs.
+Ask for today's special, open an item and customize it by voice or click. Review the quote, confirm and click **Pay (simulated)**. Every valid payment atomically approves and creates its order. The server returns one order and RTM updates the final order number. No money, food order or kitchen action occurs.
 
 ## 5. Tool and UI flow
 
@@ -22,7 +22,7 @@ Ask for today's special, open an item and customize it by voice or click. Review
 
 ## 6. Customize adapters
 
-`lib/restaurant/catalog.ts` owns profiles, prices, modifiers and seven-day specials. Its server-local date resolver supplies prompt context and pricing. `lib/restaurant/business.ts` validates selections, quotes, payment and order replay. `POST /api/demo-payments` is the replaceable payment adapter boundary; browser-provided prices or paid flags never authorize orders. A real provider replacement must verify provider state server-side instead of preserving the stub's automatic approval.
+`lib/restaurant/catalog.ts` owns profiles, prices, modifiers and seven-day specials. Its server-local date resolver supplies prompt context and pricing. `lib/restaurant/business.ts` validates selections, quotes, payment and order replay. `POST /api/demo-payments` is the replaceable payment adapter boundary; browser-provided prices or paid flags never authorize orders. The local stub records payment and order in the same transaction, so a voice re-quote cannot orphan a payment. This atomic local operation is specific to the simulation; a real external provider requires a verified payment reconciliation workflow. A real provider replacement must verify provider state server-side instead of preserving the stub's automatic approval.
 
 ## 7. Demo boundary
 
@@ -31,3 +31,9 @@ Delivery/table features remain secondary fictional examples. Real payment/POS, k
 ## 8. Verify
 
 Run `pnpm run verify`. New `verify:takeout` covers all profiles, modifiers, daily prices, midnight quote expiry, payment ownership and concurrent duplicate prevention. Check actual voice, each configured voice, RTM delivery, mixed click/speech, responsive UI and final-session cleanup separately. Passing mocked tests is not proof of live Agora connectivity.
+
+## Setup and rollout checks
+
+Run doctor with the effective environment; shell settings override `.env.local`. It checks all three profile voices, HTTPS tool origin and RTM credentials before startup. Set RESTAURANT_BROWSER_ORIGIN for split hosting/proxies; HTTP localhost is allowed only for local browser testing. Old Redis schema sessions expire on upgrade and users start again.
+
+Run `pnpm run verify:takeout-review` for the six review regressions. Set REDIS_URL to an isolated test database to exercise Redis CAS; the test deletes only its own created session keys. Retest actual Mesa Bowl speech, caption provenance and standalone browser checkout separately.

@@ -187,3 +187,9 @@ I would like two Garden Pizzas for delivery.
 - **[Recipes](https://recipes.agora.io/)：** Agora のデモや連携例を探せます。
 - **[Docs](https://docs.agora.io/en/ai)：** 音声 Agent の構築と拡張を学べます。
 - **[Console](https://console.agora.io/)：** プロジェクト、認証情報、使用量を管理します。
+
+### 決済とアップグレード
+
+模擬決済の承認と注文作成は、サーバー上の一つのアトミック操作で完了します。再試行は同じ注文を返し、完了したセッションの再見積もりは拒否されます。画面操作は通話ごとのコンテキスト ID で Agent に通知され、ユーザーの字幕には表示されません。v2 への更新後、古い Redis セッションは再開始が必要です。
+
+`pnpm run doctor` は HTTPS ツール URL、RTM 認証情報、3 種類の音声 ID を確認します。環境変数は `.env.local` より優先され、秘密値は表示しません。フロントエンド分離やプロキシ構成では `RESTAURANT_BROWSER_ORIGIN` を指定してください。ローカルブラウザーでは HTTP localhost が利用できます。`0.0.0.0` にバインドした直接ホスティングはブラウザーの Host を使い、任意の転送ヘッダーを認可には使用しません。
