@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { restaurantConfigErrors } from '../lib/restaurant/config.mjs';
 
 const projectRoot = process.cwd();
 const envPath = path.join(projectRoot, '.env.local');
@@ -23,16 +24,9 @@ if (!fs.existsSync(envExamplePath)) {
   fail('Missing env.local.example. Restore the tracked template before continuing.');
 }
 
-if (!fs.existsSync(envPath)) {
-  fail('Missing .env.local. Copy env.local.example to .env.local before running the app.');
-}
-
-const envContents = fs.readFileSync(envPath, 'utf8');
-for (const key of ['NEXT_PUBLIC_AGORA_APP_ID', 'NEXT_AGORA_APP_CERTIFICATE']) {
-  const matcher = new RegExp(`^${key}=.+$`, 'm');
-  if (!matcher.test(envContents)) {
-    fail(`.env.local is missing a value for ${key}`);
-  }
-}
-
-console.log('Doctor checks passed');
+// Shell/deployment settings take precedence over a local env file. Values are
+// never printed. Native Node 24 dotenv parsing supports quotes and comments.
+if (fs.existsSync(envPath)) process.loadEnvFile(envPath);
+const errors = restaurantConfigErrors(process.env);
+if (errors.length) fail(errors.join('\n'));
+console.log('Doctor checks passed (configuration presence/format only; provider access is not tested)');

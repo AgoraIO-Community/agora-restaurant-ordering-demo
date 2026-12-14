@@ -15,3 +15,7 @@ The feedback form, voice dock and dialog themes use Agent UI revision `87f2dd6`.
 ## Typography
 
 The interface uses the installed Helvetica Neue font when available, followed by the browser’s sans-serif fallback. This repository does not bundle or download font files. Rendering can vary by operating system.
+
+## Menu images
+
+The 16 menu illustrations in `public/menu/` were generated from text prompts with ChatGPT for this demo and cropped to 760 × 520 WebP files. They depict sample servings.

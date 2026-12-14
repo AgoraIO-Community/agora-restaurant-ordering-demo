@@ -23,7 +23,6 @@ import {
 } from 'agora-agent-client-toolkit';
 import { VoiceDock } from './agent-ui/voice-dock';
 import type { VoiceState } from './status';
-import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import {
   getCurrentInProgressMessage,
   getMessageList,
@@ -48,7 +47,9 @@ import {
   type ModuleMetric,
   type TurnMeasurement,
 } from '@/lib/inspection';
-import { QuickstartTranscriptPanel } from './QuickstartTranscriptPanel';
+import { RestaurantWorkspace } from './RestaurantWorkspace';
+import { ApplicationContext } from '@/lib/restaurant/application-context';
+import { RestaurantCaptions } from './RestaurantCaptions';
 import type { ConversationComponentProps } from '@/types/conversation';
 
 // Cap the displayed issues list to avoid overwhelming the UI during a cascade of errors.
@@ -106,9 +107,31 @@ export default function ConversationComponent({
   sessionTimeRemaining = 600,
   startupError,
   restaurantReadToken,
+  restaurantId = 'north-pier',
+  onOrderComplete,
   onActivityChange,
   onInspectionChange,
 }: ConversationComponentProps) {
+  const [applicationContext] = useState(() => new ApplicationContext());
+  const prepareApplicationContext = useCallback((message: string) => applicationContext.prepare(message), [applicationContext]);
+  const completion = useRef<{ number: string; seenSpeaking: boolean; finished: boolean } | null>(null);
+  const completionTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const completionStop = useRef(onEndConversation);
+  useEffect(() => { completionStop.current = onEndConversation; }, [onEndConversation]);
+  const handleOrderComplete = useCallback((number: string) => {
+    if (completion.current?.number === number) return;
+    completion.current = { number, seenSpeaking: false, finished: false };
+    onOrderComplete?.(number);
+    // Give the agent a chance to finish its brief confirmation; recover even if
+    // the SDK's completion signal is lost. This timer never fetches state.
+    completionTimeout.current = setTimeout(() => {
+      if (completion.current && !completion.current.finished) {
+        completion.current.finished = true;
+        void completionStop.current();
+      }
+    }, 25_000);
+  }, [onOrderComplete]);
+  useEffect(() => () => { if (completionTimeout.current) clearTimeout(completionTimeout.current); }, []);
   const client = useRTCClient();
   const remoteUsers = useRemoteUsers();
   const [isEnabled, setIsEnabled] = useState(true);
@@ -120,7 +143,7 @@ export default function ConversationComponent({
   // Tracks granular RTC connection state for the status dot.
   // Agora states: DISCONNECTED | CONNECTING | CONNECTED | DISCONNECTING | RECONNECTING
   const [connectionState, setConnectionState] = useState<string>('CONNECTING');
-  const agentUID = String(DEFAULT_AGENT_UID);
+  const agentUID = agoraData.agentUid ?? '';
   const [joinedUID, setJoinedUID] = useState<UID>(0);
 
   // Transcript + agent state — managed with AgoraVoiceAI (see effect below).
@@ -320,6 +343,13 @@ export default function ConversationComponent({
         // Agent state drives the visualizer, independent of RTC audio presence.
         ai.on(AgoraVoiceAIEvents.AGENT_STATE_CHANGED, (_, event) => {
           setAgentState(event.state);
+          const done = completion.current;
+          if (done && event.state === 'speaking') done.seenSpeaking = true;
+          if (done?.seenSpeaking && !done.finished && (event.state === 'listening' || event.state === 'idle')) {
+            done.finished = true;
+            if (completionTimeout.current) clearTimeout(completionTimeout.current);
+            void completionStop.current();
+          }
           pushEvent(
             'state',
             `Agent ${event.state}`,
@@ -482,8 +512,8 @@ export default function ConversationComponent({
   // so the transcript panel renders user messages on the correct side.
   // Also normalize punctuation spacing for display when upstream text arrives compacted.
   const transcript = useMemo(() => {
-    return normalizeTranscript(rawTranscript, String(client.uid));
-  }, [rawTranscript, client.uid]);
+    return normalizeTranscript(applicationContext.visible(rawTranscript, agentUID), String(client.uid));
+  }, [rawTranscript, client.uid, applicationContext, agentUID]);
 
   // Completed (END + INTERRUPTED) messages shown as history.
   // INTERRUPTED must be included — if the agent's first turn is cut off,
@@ -723,14 +753,8 @@ export default function ConversationComponent({
       }
       transcriptPanel={
         <>
-          <QuickstartTranscriptPanel
-            messageList={messageList}
-            currentInProgressMessage={currentInProgressMessage}
-            agentUID={agentUID}
-            state={voiceState}
-            restaurantReadToken={restaurantReadToken}
-            hidden={!conversationOpen}
-          />
+          <RestaurantWorkspace agentUID={agentUID} prepareApplicationContext={prepareApplicationContext} token={restaurantReadToken} restaurantId={restaurantId} rtmClient={rtmClient} onOrderComplete={handleOrderComplete} onSwitchRestaurant={() => void onEndConversation()} />
+          <RestaurantCaptions messages={currentInProgressMessage ? [...messageList, currentInProgressMessage] : messageList} agentUID={agentUID} hidden={!conversationOpen} />
           {!conversationOpen ? (
             <div className="demo-hidden-transcript">
               <p>Transcript is hidden.</p>

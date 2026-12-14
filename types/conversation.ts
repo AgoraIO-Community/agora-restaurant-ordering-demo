@@ -7,10 +7,12 @@ export interface AgoraTokenData {
   uid: string;
   channel: string;
   agentId?: string;
+  agentUid?: string;
   startedAt?: number;
 }
 
 export interface ClientStartRequest {
+  restaurant_id?: string;
   requester_id: string;
   channel_name: string;
 }
@@ -21,6 +23,7 @@ export interface StopConversationRequest {
 
 export interface AgentResponse {
   agent_id: string;
+  agent_uid: string;
   create_ts: number;
   restaurant_read_token?: string;
   state: string;
@@ -32,6 +35,8 @@ export interface AgoraRenewalTokens {
 }
 
 export interface ConversationComponentProps {
+  restaurantId?: string;
+  onOrderComplete?: (number: string) => void;
   ending?: boolean;
   sessionTimeRemaining?: number;
   agoraData: AgoraTokenData;

@@ -18,6 +18,12 @@ function getJson(response: Response) {
   return response.json() as Promise<Record<string, unknown>>;
 }
 
+process.env.RESTAURANT_TOOL_ORIGIN = 'https://tools.example.test';
+process.env.AGORA_CUSTOMER_ID = 'test';
+process.env.AGORA_CUSTOMER_SECRET = 'test';
+process.env.RESTAURANT_PIZZA_VOICE_ID = 'test-voice';
+process.env.RESTAURANT_BURGER_VOICE_ID = 'test-voice';
+process.env.RESTAURANT_MEXICAN_VOICE_ID = 'test-voice';
 process.env.NEXT_PUBLIC_AGORA_APP_ID = '0123456789abcdef0123456789abcdef';
 process.env.NEXT_AGORA_APP_CERTIFICATE = 'fedcba9876543210fedcba9876543210';
 
@@ -258,14 +264,21 @@ async function verifyInviteAgentSuccess() {
       'POST /api/invite-agent should pass the requested channel to createSession',
     );
     assert(
-      sessionConfig.agentUid === '123456',
-      'POST /api/invite-agent should use the shared default agent UID',
+      typeof body.agent_uid === 'string' && body.agent_uid === sessionConfig.agentUid,
+      'The browser and the invited agent must use the same per-call UID',
     );
     assert(
       JSON.stringify(sessionConfig.remoteUids) ===
         JSON.stringify(['user-4321']),
       'POST /api/invite-agent should scope the session to the requesting user',
     );
+    const second = await inviteAgent(new NextRequest('http://localhost/api/invite-agent', {
+      method: 'POST',
+      body: JSON.stringify({ requester_id: '4321', channel_name: 'second-channel' }),
+    }));
+    const next = await getJson(second);
+    assert(second.ok && typeof next.agent_uid === 'string' && next.agent_uid !== body.agent_uid &&
+      next.agent_uid !== '4321', 'Concurrent calls need distinct agent and caller UIDs');
   } finally {
     Agent.prototype.createSession = originalCreateSession;
   }

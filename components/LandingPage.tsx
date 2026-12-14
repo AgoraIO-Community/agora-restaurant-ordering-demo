@@ -7,9 +7,10 @@ import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
 import { ScenarioIdentity } from './ScenarioIdentity';
 import { Dialog } from './ui/dialog';
 import { ScenarioFaq } from './ScenarioFaq';
-import { RestaurantTranscript } from './RestaurantReceipt';
+import { RestaurantMenuPreview, MenuPhoto } from './RestaurantWorkspace';
+import { Check, Mic, CircleCheck } from 'lucide-react';
+import { RESTAURANTS } from '@/lib/restaurant/catalog';
 import { ConversationWorkspace } from './ConversationWorkspace';
-import { QuickstartPreCallCard } from './QuickstartPreCallCard';
 import { ScenarioInspector } from './ScenarioInspector';
 import { DeveloperGuide } from './DeveloperGuide';
 import { Button } from './ui/button';
@@ -71,6 +72,8 @@ const SESSION_LIMIT_MS = 10 * 60 * 1000;
 
 export default function LandingPage() {
   const [showConversation, setShowConversation] = useState(false);
+  const [restaurantId, setRestaurantId] = useState('north-pier');
+  const [completedOrder, setCompletedOrder] = useState('');
   const [restaurantReadToken, setRestaurantReadToken] = useState<string | null>(null);
   const ui = useScenarioUi();
   const [buildOpen, setBuildOpen] = useState(false);
@@ -107,6 +110,7 @@ export default function LandingPage() {
 
   const handleStartConversation = async () => {
     if (isLoading || showConversation) return;
+    setCompletedOrder('');
     setEndedByTimeout(false);
     setSessionTimeRemaining(SESSION_LIMIT_MS / 1000);
     setIsLoading(true);
@@ -139,6 +143,7 @@ export default function LandingPage() {
           body: JSON.stringify({
             requester_id: responseData.uid,
             channel_name: responseData.channel,
+            restaurant_id: restaurantId,
           } as ClientStartRequest),
         })
           .then(async (res) => {
@@ -171,7 +176,12 @@ export default function LandingPage() {
       // 3. All dependencies ready — store state and show conversation
       setRestaurantReadToken(agentData?.restaurant_read_token ?? null);
       setRtmClient(rtm);
-      setAgoraData({ ...responseData, agentId: agentData?.agent_id, startedAt: Date.now() });
+      setAgoraData({
+        ...responseData,
+        agentId: agentData?.agent_id,
+        agentUid: agentData?.agent_uid,
+        startedAt: Date.now(),
+      });
       setShowConversation(true);
     } catch (err) {
       setError(`Could not connect to ${getScenarioPresentation().name}. Please try again.`);
@@ -284,14 +294,14 @@ export default function LandingPage() {
   return (
     <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={false} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
-      restaurantReadToken={restaurantReadToken}
+      restaurantId={restaurantId} onRestaurantChange={setRestaurantId} completedOrder={completedOrder}
     >
       {agentJoinError && <p role="alert">The assistant could not connect. End this session and try again.</p>}
       {error && <p className="demo-workspace-fallback" role="alert">{error}</p>}
       {showConversation && agoraData && rtmClient && <Suspense fallback={<LoadingSkeleton />}><ErrorBoundary><AgoraProvider>
         <ConversationComponent agoraData={agoraData} rtmClient={rtmClient} onTokenWillExpire={handleTokenWillExpire} onEndConversation={handleEndConversation}
           onBuild={openBuild}
-          restaurantReadToken={restaurantReadToken}
+          restaurantReadToken={restaurantReadToken} restaurantId={restaurantId} onOrderComplete={setCompletedOrder}
           onActivityChange={ui.setActivity} onInspectionChange={ui.setInspection} ending={ending} sessionTimeRemaining={sessionTimeRemaining}
           startupError={agentJoinError ? "The assistant could not connect. End this session and try again." : undefined} />
       </AgoraProvider></ErrorBoundary></Suspense>}
@@ -318,7 +328,7 @@ function useScenarioUi() {
 
 type ScenarioUi = ReturnType<typeof useScenarioUi>;
 
-function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, restaurantReadToken, endedByTimeout = false }: {
+function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, restaurantId, onRestaurantChange, completedOrder, endedByTimeout = false }: {
   ui: ScenarioUi;
   active: boolean;
   loading: boolean;
@@ -330,7 +340,9 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   onBuildOpenChange: (open: boolean) => void;
   onCloseBuildAutoFocus: (event: Event) => void;
   children: ReactNode;
-  restaurantReadToken?: string | null;
+  restaurantId: string;
+  onRestaurantChange: (id: string) => void;
+  completedOrder: string;
   endedByTimeout?: boolean;
 }) {
   const scenario = getScenarioPresentation();
@@ -342,8 +354,21 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   const inspection: InspectionSnapshot = !active && error
     ? { ...ui.inspection, lifecycle: 'error', agentState: 'error', events: [...ui.inspection.events, { id: 'session-error', time: ui.inspection.startedAt ?? 0, kind: 'error', label: 'Session needs attention', detail: error }] }
     : ui.inspection;
+  const ended = inspection.lifecycle === 'ended';
+  const restaurants = (
+    <div className="takeout-restaurants" role="group" aria-label={ended ? 'Choose a restaurant for your next demo' : 'Choose a restaurant'}>
+      {RESTAURANTS.map(restaurant => (
+        <button key={restaurant.id} type="button" disabled={loading} aria-pressed={restaurantId === restaurant.id} onClick={() => onRestaurantChange(restaurant.id)}>
+          <MenuPhoto itemId={restaurant.menu[0].id} />
+          <strong>{restaurant.business}</strong>
+          {!ended && <span>{restaurant.subtitle}</span>}
+          {restaurantId === restaurant.id && <Check size={22} strokeWidth={3} aria-hidden="true" />}
+        </button>
+      ))}
+    </div>
+  );
   return (
-    <div className="demo-shell">
+    <div className="demo-shell takeout-shell" data-restaurant={restaurantId}>
       <Dialog>
         <ScenarioIdentity
           scenario={scenario}
@@ -356,11 +381,13 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
         {feedbackPlacement ? <FeedbackDrawer placement={feedbackPlacement} hadSession={active || inspection.lifecycle === 'ended'} /> : null}
       </Dialog>
       <ConversationWorkspace scenario={scenario} activity={activity} inspection={inspection}>
-        {active ? children : inspection.lifecycle === 'ended' ? (
+        {active ? children : ended ? (
           <section className="demo-session demo-session-ended">
+            {completedOrder && <CircleCheck className="takeout-check" size={48} aria-hidden="true" />}
             <div className="demo-session-heading">
               <div>
-                <h2>Session ended.</h2>
+                <h2>{completedOrder ? `Order #${completedOrder}` : 'Session ended.'}</h2>
+                {completedOrder && <p>Demo complete. No charge or real food order.</p>}
                 {endedByTimeout && (
                   <p className="demo-note" role="status">
                     Your 10-minute session has ended. Start again to continue.
@@ -368,15 +395,27 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
                 )}
               </div>
             </div>
-            <RestaurantTranscript token={restaurantReadToken} active={false} id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" />
+
+            {restaurants}
             <div className="demo-ended-actions">
               <Button variant="outline" disabled={disabled || loading} onClick={onStart}>Start again</Button>
               <Button onClick={onBuild}>Build Now</Button>
             </div>
-            <PostCallFeedback />
+            {!completedOrder && <PostCallFeedback />}
           </section>
         ) : (
-          <QuickstartPreCallCard scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} onRequestUseCase={() => setFeedbackPlacement('pre_call')} />
+          <section className="takeout-welcome">
+            <h2>Your order. Your way.</h2>
+            <p>Choose a restaurant, then order by voice or tap.</p>
+            {restaurants}
+            <RestaurantMenuPreview restaurantId={restaurantId} />
+            {error && <p role="alert" className="takeout-alert">{error}</p>}
+            <div className="takeout-start">
+              <Button disabled={disabled || loading} onClick={onStart}><Mic aria-hidden="true" />{loading ? 'Connecting…' : 'Start ordering'}</Button>
+              <Button variant="outline" onClick={onBuild}>Build this recipe</Button>
+            </div>
+            <p className="takeout-muted">Demo menus and payment. No card details or real orders.</p>
+          </section>
         )}
       </ConversationWorkspace>
       <ScenarioInspector scenario={scenario} snapshot={inspection} outcome={ui.outcome} onOutcomeChange={ui.setOutcome} open={inspectorOpen} onOpenChange={setInspectorOpen} />

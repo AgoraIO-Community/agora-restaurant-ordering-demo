@@ -95,7 +95,7 @@ try {
   assert.match(mismatch.stderr, /Tag must exactly match/);
   console.log('Scaffold tarball passed offline CLI, file hash, dotfile and destination checks.');
   if (args.includes('--application')) {
-    await fs.writeFile(path.join(generated, '.env.local'), 'NEXT_PUBLIC_AGORA_APP_ID=0123456789abcdef0123456789abcdef\nNEXT_AGORA_APP_CERTIFICATE=fedcba9876543210fedcba9876543210\n', { flag: 'wx' });
+    await fs.writeFile(path.join(generated, '.env.local'), 'NEXT_PUBLIC_AGORA_APP_ID=0123456789abcdef0123456789abcdef\nNEXT_AGORA_APP_CERTIFICATE=fedcba9876543210fedcba9876543210\nRESTAURANT_TOOL_ORIGIN=https://tools.example.test\nAGORA_CUSTOMER_ID=test\nAGORA_CUSTOMER_SECRET=test\nRESTAURANT_PIZZA_VOICE_ID=test-voice\nRESTAURANT_BURGER_VOICE_ID=test-voice\nRESTAURANT_MEXICAN_VOICE_ID=test-voice\n', { flag: 'wx' });
     execFileSync('pnpm', ['install', '--frozen-lockfile', '--store-dir', path.join(temp, 'pnpm-store')], { cwd: generated, stdio: 'inherit' });
     execFileSync('pnpm', ['run', 'verify'], { cwd: generated, stdio: 'inherit' });
     console.log('Generated application passed full verification with synthetic credentials.');
