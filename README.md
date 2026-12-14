@@ -174,6 +174,8 @@ This scenario draws on the [LiveKit homepage examples](https://github.com/liveki
 
 ### Checkout and upgrade behavior
 
+Each call uses its own agent UID for RTC and RTM. When a voice edit conflicts with a browser update, the server retains the requested items for retry. The assistant asks for clarification if both edits change the same item differently. Checkout pauses while a voice change is pending. Review a new total after applying or canceling the change.
+
 Simulated payment approval and order creation are one atomic server operation. Retries return the same order; re-quoting a completed session is rejected. Browser action instructions reach the agent but are excluded from customer captions using per-call context IDs. Older Redis sessions require a restart after upgrading to schema v2.
 
 `pnpm run doctor` checks the callback origin, RTM credentials and all three profile voice IDs, in addition to Agora App ID/certificate. Environment variables override `.env.local`; values are never printed. For separate frontend/backend or proxy hosting set `RESTAURANT_BROWSER_ORIGIN` explicitly. Direct standalone hosting supports the browser Host even when the server binds to `0.0.0.0`. Forwarded headers are not trusted as authorization.

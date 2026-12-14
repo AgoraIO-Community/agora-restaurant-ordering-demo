@@ -7,7 +7,8 @@ import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
 import { ScenarioIdentity } from './ScenarioIdentity';
 import { Dialog } from './ui/dialog';
 import { ScenarioFaq } from './ScenarioFaq';
-import { RestaurantMenuPreview } from './RestaurantWorkspace';
+import { RestaurantMenuPreview, MenuPhoto } from './RestaurantWorkspace';
+import { Check, Mic, CircleCheck } from 'lucide-react';
 import { RESTAURANTS } from '@/lib/restaurant/catalog';
 import { ConversationWorkspace } from './ConversationWorkspace';
 import { ScenarioInspector } from './ScenarioInspector';
@@ -175,7 +176,12 @@ export default function LandingPage() {
       // 3. All dependencies ready — store state and show conversation
       setRestaurantReadToken(agentData?.restaurant_read_token ?? null);
       setRtmClient(rtm);
-      setAgoraData({ ...responseData, agentId: agentData?.agent_id, startedAt: Date.now() });
+      setAgoraData({
+        ...responseData,
+        agentId: agentData?.agent_id,
+        agentUid: agentData?.agent_uid,
+        startedAt: Date.now(),
+      });
       setShowConversation(true);
     } catch (err) {
       setError(`Could not connect to ${getScenarioPresentation().name}. Please try again.`);
@@ -348,6 +354,19 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   const inspection: InspectionSnapshot = !active && error
     ? { ...ui.inspection, lifecycle: 'error', agentState: 'error', events: [...ui.inspection.events, { id: 'session-error', time: ui.inspection.startedAt ?? 0, kind: 'error', label: 'Session needs attention', detail: error }] }
     : ui.inspection;
+  const ended = inspection.lifecycle === 'ended';
+  const restaurants = (
+    <div className="takeout-restaurants" role="group" aria-label={ended ? 'Choose a restaurant for your next demo' : 'Choose a restaurant'}>
+      {RESTAURANTS.map(restaurant => (
+        <button key={restaurant.id} type="button" disabled={loading} aria-pressed={restaurantId === restaurant.id} onClick={() => onRestaurantChange(restaurant.id)}>
+          <MenuPhoto itemId={restaurant.menu[0].id} />
+          <strong>{restaurant.business}</strong>
+          {!ended && <span>{restaurant.subtitle}</span>}
+          {restaurantId === restaurant.id && <Check size={22} strokeWidth={3} aria-hidden="true" />}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <div className="demo-shell takeout-shell" data-restaurant={restaurantId}>
       <Dialog>
@@ -362,8 +381,9 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
         {feedbackPlacement ? <FeedbackDrawer placement={feedbackPlacement} hadSession={active || inspection.lifecycle === 'ended'} /> : null}
       </Dialog>
       <ConversationWorkspace scenario={scenario} activity={activity} inspection={inspection}>
-        {active ? children : inspection.lifecycle === 'ended' ? (
+        {active ? children : ended ? (
           <section className="demo-session demo-session-ended">
+            {completedOrder && <CircleCheck className="takeout-check" size={48} aria-hidden="true" />}
             <div className="demo-session-heading">
               <div>
                 <h2>{completedOrder ? `Order #${completedOrder}` : 'Session ended.'}</h2>
@@ -376,7 +396,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
               </div>
             </div>
 
-            <div className="takeout-restaurants" role="group" aria-label="Choose a restaurant for your next demo">{RESTAURANTS.map(restaurant => <button type="button" key={restaurant.id} aria-pressed={restaurantId === restaurant.id} onClick={() => onRestaurantChange(restaurant.id)}><strong>{restaurant.business}</strong></button>)}</div>
+            {restaurants}
             <div className="demo-ended-actions">
               <Button variant="outline" disabled={disabled || loading} onClick={onStart}>Start again</Button>
               <Button onClick={onBuild}>Build Now</Button>
@@ -385,15 +405,15 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
           </section>
         ) : (
           <section className="takeout-welcome">
-            <span className="takeout-eyebrow">A little hungry?</span>
             <h2>Your order. Your way.</h2>
-            <p>Choose a restaurant, then order by voice or tap. Three fictional menus, one easy conversation.</p>
-            <div className="takeout-restaurants" role="group" aria-label="Choose a restaurant">
-              {RESTAURANTS.map(restaurant => <button key={restaurant.id} type="button" disabled={loading} aria-pressed={restaurantId === restaurant.id} onClick={() => onRestaurantChange(restaurant.id)}><strong>{restaurant.business}</strong><span>{restaurant.subtitle}</span></button>)}
-            </div>
+            <p>Choose a restaurant, then order by voice or tap.</p>
+            {restaurants}
             <RestaurantMenuPreview restaurantId={restaurantId} />
             {error && <p role="alert" className="takeout-alert">{error}</p>}
-            <div className="takeout-start"><Button disabled={disabled || loading} onClick={onStart}>{loading ? 'Connecting…' : 'Start ordering'}</Button><Button variant="outline" onClick={onBuild}>Build this recipe</Button></div>
+            <div className="takeout-start">
+              <Button disabled={disabled || loading} onClick={onStart}><Mic aria-hidden="true" />{loading ? 'Connecting…' : 'Start ordering'}</Button>
+              <Button variant="outline" onClick={onBuild}>Build this recipe</Button>
+            </div>
             <p className="takeout-muted">Demo menus and payment. No card details or real orders.</p>
           </section>
         )}

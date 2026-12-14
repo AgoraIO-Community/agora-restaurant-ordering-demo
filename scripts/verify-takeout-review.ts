@@ -8,9 +8,138 @@ import { createRestaurantSession, sessionForToken, revokeRestaurantTools } from 
 import { runRestaurantTool, approveDemoPayment } from '../lib/restaurant/business';
 import { POST as paymentRoute } from '../app/api/demo-payments/route';
 import { POST as commandsRoute } from '../app/api/restaurant/commands/route';
+import { POST as toolsRoute } from '../app/api/restaurant/tools/route';
 import { GET as stateRoute } from '../app/api/restaurant/state/route';
 import { restaurantConfigErrors } from '../lib/restaurant/config.mjs';
 import { ApplicationContext } from '../lib/restaurant/application-context';
+
+async function verifyCartRecovery(keys: string[]) {
+  const { toolToken, readToken } = await createRestaurantSession('stack-burger');
+  keys.push('restaurant:v2:session:' + toolToken.slice(0,32));
+  const voice = async (tool: string, args: Record<string, unknown>) => {
+    const response = await toolsRoute(new Request('http://localhost/api/restaurant/tools', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + toolToken },
+      body: JSON.stringify({ tool, args }),
+    }));
+    return response.json();
+  };
+  const classic = { itemId: 'classic', size: 'single', quantity: 1, modifiers: { cheese: [] } };
+  const garden = { itemId: 'garden-patty', size: 'single', quantity: 1 };
+  const fries = { itemId: 'fries', size: 'regular', quantity: 1 };
+  const duplicate = await voice('updateCart', { revision: 0, items: [classic, classic] });
+  assert.equal(duplicate.code, 'duplicate_item');
+  assert.equal((await voice('getMenu', {})).revision, 0);
+  const original = { revision: 1, items: [classic] };
+  const failed = await voice('updateCart', original);
+  assert.equal(failed.code, 'cart_changed');
+  assert.equal(failed.recovery.revision, 1);
+  assert.deepEqual(failed.recovery.cart, []);
+  const id = failed.recovery.id;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await voice('getMenu', {});
+    assert.equal((await voice('updateCart', original)).recovery.id, id);
+  }
+  const wrong = await voice('updateCart', { revision: 0, items: [garden, garden] });
+  assert.equal(wrong.code, 'cart_changed');
+  assert.equal((await voice('quoteOrder', { fulfillment: 'pickup' })).code, 'cart_changed');
+  assert.equal((await voice('resolveCartChange', { revision: 0, id: 'wrong', action: 'retry' })).ok, false);
+  const restored = await voice('resolveCartChange', { revision: String(failed.recovery.revision), id, action: 'retry' });
+  assert.deepEqual(restored.cart.map((item: { itemId: string }) => item.itemId), ['classic']);
+  assert.deepEqual(restored.cart[0].modifiers.meal, []);
+  const added = await voice('updateCart', { revision: String(restored.revision), items: [classic, fries] });
+  assert.ok(added.ok);
+
+  // The browser changes fries while voice removes the burger.
+  const browser = (revision: number, items: unknown[]) =>
+    runRestaurantTool(readToken, 'updateCart', { revision, items }, 'read');
+  await browser(added.revision, [classic, { ...fries, quantity: 2 }]);
+  const remove = await voice('updateCart', { revision: added.revision, items: [fries] });
+  const merged = await voice('resolveCartChange', { revision: remove.recovery.revision, id: remove.recovery.id, action: 'retry' });
+  assert.equal(merged.cart.length, 1);
+  assert.equal(merged.cart[0].itemId, 'fries');
+  assert.equal(merged.cart[0].quantity, 2);
+
+  // Both parties change the same item. A stale retry cannot override the browser.
+  await browser(merged.revision, [{ ...fries, quantity: 3 }]);
+  const conflict = await voice('updateCart', { revision: merged.revision, items: [fries] });
+  const resolve = { revision: conflict.recovery.revision, id: conflict.recovery.id };
+  const blocked = await voice('resolveCartChange', { ...resolve, action: 'retry' });
+  assert.equal(blocked.code, 'cart_changed');
+  assert.equal(blocked.recovery.cart[0].quantity, 3);
+  const discarded = await voice('resolveCartChange', { ...resolve, action: 'discard' });
+  assert.ok(discarded.ok);
+  const replaced = await voice('updateCart', { revision: discarded.revision, items: [garden] });
+  assert.ok(replaced.ok);
+  assert.equal((await voice('resolveCartChange', { ...resolve, action: 'retry' })).ok, false);
+  const separate = await voice('updateCart', {
+    revision: replaced.revision, items: [{ ...classic, quantity: 2 }, { ...classic, modifiers: { cheese: 'cheddar' } }],
+  });
+  assert.equal(separate.cart[0].quantity, 2);
+  assert.deepEqual(separate.cart[1].modifiers.cheese, ['cheddar']);
+}
+
+async function verifyPendingCheckout(keys: string[], action: 'retry' | 'discard') {
+  const { toolToken, readToken } = await createRestaurantSession('stack-burger');
+  keys.push('restaurant:v2:session:' + toolToken.slice(0, 32));
+  const origin = 'http://localhost:3318';
+  const request = (path: string, body: unknown, token = readToken) => new Request(origin + path, {
+    method: 'POST', headers: { Origin: origin, Authorization: 'Bearer ' + token },
+    body: JSON.stringify(body),
+  });
+  const voice = async (tool: string, args: Record<string, unknown>) =>
+    (await toolsRoute(request('/api/restaurant/tools', { tool, args }, toolToken))).json();
+  const browser = (tool: string, args: Record<string, unknown>) =>
+    commandsRoute(request('/api/restaurant/commands', { tool, args }));
+  const snapshot = async () => (await stateRoute(new Request(origin + '/api/restaurant/state', {
+    headers: { Authorization: 'Bearer ' + readToken },
+  }))).json();
+  const pay = (quote: { id: string; revision: number }) => paymentRoute(request('/api/demo-payments', {
+    quoteId: quote.id, revision: quote.revision, idempotencyKey: 'pay-' + quote.id,
+  }));
+  const burger = { itemId: 'classic', size: 'single', quantity: 1 };
+  await voice('updateCart', { revision: '0', items: [burger] });
+  const { quote } = await voice('quoteOrder', { fulfillment: 'pickup' });
+  const checkout = await (await browser('showMenuView', { kind: 'payment', revision: quote.revision })).json();
+  assert.equal(checkout.state.view.kind, 'payment');
+  const change = await voice('updateCart', { revision: quote.revision, items: [{ ...burger, quantity: 2 }] });
+  assert.equal(change.code, 'cart_changed');
+  const blocked = await pay(quote);
+  assert.equal(blocked.status, 400, 'A pending voice edit must prevent checkout of the old quote');
+  assert.equal((await blocked.json()).code, 'cart_changed');
+  const held = await snapshot();
+  assert.equal(held.orders.length, 0);
+  assert.equal(held.payments.length, 0);
+  assert.equal(held.quote, undefined);
+  assert.equal(held.view.kind, 'cart');
+  assert.equal(held.cartChangePending, true);
+  assert.ok(held.revision > checkout.state.revision);
+  assert.ok(!JSON.stringify(held).includes(change.recovery.id));
+  for (const response of [
+    await browser('quoteOrder', { fulfillment: 'pickup' }),
+    await browser('showMenuView', { kind: 'payment', revision: held.revision }),
+  ]) {
+    assert.equal((await response.json()).code, 'cart_changed');
+  }
+  const { pendingChange } = await voice('getMenu', {});
+  assert.equal(pendingChange.id, change.recovery.id);
+  assert.equal(pendingChange.items[0].quantity, 2);
+  const resolved = await voice('resolveCartChange', { id: pendingChange.id, revision: held.revision, action });
+  assert.ok(resolved.ok);
+  const ready = await snapshot();
+  assert.ok(ready.revision > held.revision && !ready.cartChangePending);
+  assert.equal((await (await pay(quote)).json()).code, 'stale_quote');
+  const fresh = await (await browser('quoteOrder', { fulfillment: 'pickup' })).json();
+  assert.notEqual(fresh.quote.id, quote.id);
+  const [first, repeat] = await Promise.all([pay(fresh.quote), pay(fresh.quote)]);
+  assert.equal(first.status, 200);
+  const { order } = await first.json();
+  assert.equal((await repeat.json()).order.number, order.number);
+  assert.equal(order.quote.items[0].quantity, action === 'retry' ? 2 : 1);
+  const done = await snapshot();
+  assert.equal(done.orders.length, 1);
+  assert.equal(done.payments.length, 1);
+  assert.equal(done.payments[0].amountCents, order.quote.totalCents);
+}
 
 async function main() {
   delete process.env.AGORA_CUSTOMER_ID; delete process.env.AGORA_CUSTOMER_SECRET;
@@ -29,6 +158,9 @@ async function main() {
     return (await sessionForToken(s.readToken,'read'))!.data.quote!;
   };
   try {
+    await verifyPendingCheckout(keys, 'retry');
+    await verifyPendingCheckout(keys, 'discard');
+    await verifyCartRecovery(keys);
     const s = await add();
     const initial=(await sessionForToken(s.readToken,'read'))!.data;
     assert.deepEqual(initial.cart[0].modifiers,{protein:['chicken'],rice:['white-rice'],beans:['black-beans'],extras:[]});

@@ -23,7 +23,6 @@ import {
 } from 'agora-agent-client-toolkit';
 import { VoiceDock } from './agent-ui/voice-dock';
 import type { VoiceState } from './status';
-import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import {
   getCurrentInProgressMessage,
   getMessageList,
@@ -144,7 +143,7 @@ export default function ConversationComponent({
   // Tracks granular RTC connection state for the status dot.
   // Agora states: DISCONNECTED | CONNECTING | CONNECTED | DISCONNECTING | RECONNECTING
   const [connectionState, setConnectionState] = useState<string>('CONNECTING');
-  const agentUID = String(DEFAULT_AGENT_UID);
+  const agentUID = agoraData.agentUid ?? '';
   const [joinedUID, setJoinedUID] = useState<UID>(0);
 
   // Transcript + agent state — managed with AgoraVoiceAI (see effect below).
@@ -754,7 +753,7 @@ export default function ConversationComponent({
       }
       transcriptPanel={
         <>
-          <RestaurantWorkspace prepareApplicationContext={prepareApplicationContext} token={restaurantReadToken} restaurantId={restaurantId} rtmClient={rtmClient} onOrderComplete={handleOrderComplete} onSwitchRestaurant={() => void onEndConversation()} />
+          <RestaurantWorkspace agentUID={agentUID} prepareApplicationContext={prepareApplicationContext} token={restaurantReadToken} restaurantId={restaurantId} rtmClient={rtmClient} onOrderComplete={handleOrderComplete} onSwitchRestaurant={() => void onEndConversation()} />
           <RestaurantCaptions messages={currentInProgressMessage ? [...messageList, currentInProgressMessage] : messageList} agentUID={agentUID} hidden={!conversationOpen} />
           {!conversationOpen ? (
             <div className="demo-hidden-transcript">

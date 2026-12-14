@@ -9,18 +9,15 @@ import {
 } from 'agora-agents';
 import { ConvoAITokenBuilder } from 'agora-token';
 import { ClientStartRequest, AgentResponse } from '@/types/conversation';
-import { DEFAULT_AGENT_UID, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
+import { TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 import { getScenarioConfig, getScenarioPrompt } from '@/lib/agent-config';
 import { restaurantProfile } from '@/lib/restaurant/catalog';
 import { requireRestaurantConfig } from '@/lib/restaurant/config.mjs';
 import { getScenarioTools } from '@/lib/agent-tools';
-import { bindRestaurantAgent, createRestaurantSession, revokeRestaurantTools } from '@/lib/restaurant/store';
+import { bindRestaurantAgent, createRestaurantSession, reserveAgentUid, revokeRestaurantTools } from '@/lib/restaurant/store';
 
 export const runtime = 'nodejs';
-
-// agentUid identifies the AI in the RTC channel and shares its default with the client.
-const agentUid = String(DEFAULT_AGENT_UID);
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -56,6 +53,7 @@ export async function POST(request: NextRequest) {
     const profile = restaurantProfile(body.restaurant_id ?? 'north-pier');
     const greeting = `Welcome to ${profile.business}. What would you like today?`;
     requireRestaurantConfig();
+    const agentUid = await reserveAgentUid(appId, requester_id);
     const toolOrigin = process.env.RESTAURANT_TOOL_ORIGIN!.trim();
     if (toolOrigin) restaurantSession = await createRestaurantSession(profile.id, channel_name);
     const scenarioTools = getScenarioTools(toolOrigin, restaurantSession?.toolToken);
@@ -183,6 +181,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       agent_id: agentId,
+      agent_uid: agentUid,
       create_ts: Math.floor(Date.now() / 1000),
       state: 'RUNNING',
       ...(restaurantSession ? { restaurant_read_token: restaurantSession.readToken } : {}),

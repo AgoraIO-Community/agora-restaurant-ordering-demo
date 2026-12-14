@@ -264,14 +264,21 @@ async function verifyInviteAgentSuccess() {
       'POST /api/invite-agent should pass the requested channel to createSession',
     );
     assert(
-      sessionConfig.agentUid === '123456',
-      'POST /api/invite-agent should use the shared default agent UID',
+      typeof body.agent_uid === 'string' && body.agent_uid === sessionConfig.agentUid,
+      'The browser and the invited agent must use the same per-call UID',
     );
     assert(
       JSON.stringify(sessionConfig.remoteUids) ===
         JSON.stringify(['user-4321']),
       'POST /api/invite-agent should scope the session to the requesting user',
     );
+    const second = await inviteAgent(new NextRequest('http://localhost/api/invite-agent', {
+      method: 'POST',
+      body: JSON.stringify({ requester_id: '4321', channel_name: 'second-channel' }),
+    }));
+    const next = await getJson(second);
+    assert(second.ok && typeof next.agent_uid === 'string' && next.agent_uid !== body.agent_uid &&
+      next.agent_uid !== '4321', 'Concurrent calls need distinct agent and caller UIDs');
   } finally {
     Agent.prototype.createSession = originalCreateSession;
   }

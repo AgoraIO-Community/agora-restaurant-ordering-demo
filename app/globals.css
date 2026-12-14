@@ -988,117 +988,334 @@ button:disabled {
 .restaurant-total, .restaurant-estimate { font-weight: 600; }
 .restaurant-slots li { padding: 5px 0; font-size: .875rem; }
 
-/* Restaurant workspace: one focused panel, with the existing Agora voice dock. */
-.takeout-shell { --takeout-accent: #ab4d2d; --takeout-tint: #fff5ed; }
-.takeout-shell[data-restaurant='stack-burger'] { --takeout-accent: #94611e; --takeout-tint: #fff8e7; }
-.takeout-shell[data-restaurant='mesa-bowl'] { --takeout-accent: #366b50; --takeout-tint: #eff8f0; }
-.takeout-shell .demo-workspace { max-width: 1120px; padding: 24px; gap: 24px; }
-.takeout-shell .demo-workspace-ready { grid-template-columns: minmax(0, 1fr) 180px; }
-.takeout-shell .demo-workspace-session { grid-template-columns: minmax(0, 1fr) 160px; }
-.takeout-shell .demo-sidebar { align-self: center; }
-.takeout-shell .demo-session { min-height: 540px; height: min(840px, calc(100dvh - 156px)); }
-.takeout-shell .demo-session-heading h2 { font-size: 15px; }
-.takeout-shell .demo-transcript-host { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.takeout-shell .demo-session-ended { justify-content: center; align-items: center; text-align: center; }
-.takeout-shell .demo-session-ended h2 { font-size: clamp(24px, 5vw, 40px); overflow-wrap: anywhere; }
-.takeout-eyebrow { display: block; color: var(--takeout-accent); text-transform: uppercase; letter-spacing: .1em; font-size: 11px; font-weight: 700; }
-.takeout-muted { color: var(--muted-foreground); font-size: 12px; line-height: 1.6; }
-.takeout-welcome h2 { font-size: clamp(30px, 4vw, 44px); line-height: 1.15; letter-spacing: -.04em; margin: 12px 0; }
-.takeout-welcome > p { color: var(--muted-foreground); max-width: 56ch; line-height: 1.7; }
-.takeout-restaurants { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 24px 0 18px; }
-.takeout-restaurants button { padding: 18px 14px; border: 1px solid var(--border); border-radius: 14px; text-align: left; min-width: 0; transition: background .15s; }
-.takeout-restaurants button[aria-pressed='true'] { border-color: var(--takeout-accent); background: var(--takeout-tint); box-shadow: inset 0 0 0 1px var(--takeout-accent); }
-.takeout-restaurants strong, .takeout-restaurants span { display: block; }
-.takeout-restaurants strong { font-size: 14px; margin-bottom: 7px; }
-.takeout-restaurants span { font-size: 11px; color: var(--muted-foreground); line-height: 1.5; }
-.takeout-preview { padding: 18px; border: 1px solid var(--border); border-radius: 14px; min-height: 150px; }
-.takeout-preview h3 { font-size: 18px; margin-top: 6px; }
-.takeout-start { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 12px; }
+/* Takeout uses the page theme, including when the OS prefers a light theme. */
+.takeout-shell {
+  --takeout-accent: #ab4423;
+  --takeout-action: #ad4322;
+  --takeout-tint: color-mix(in srgb, var(--takeout-accent) 10%, var(--card));
+  --takeout-edge: color-mix(in srgb, var(--takeout-accent) 35%, var(--border));
+}
+.takeout-shell[data-restaurant='stack-burger'] {
+  --takeout-accent: #885513;
+  --takeout-action: #8b5510;
+}
+.takeout-shell[data-restaurant='mesa-bowl'] {
+  --takeout-accent: #236646;
+  --takeout-action: #236646;
+}
+.dark .takeout-shell { --takeout-accent: #ff996f; --takeout-action: #b74c25; }
+.dark .takeout-shell[data-restaurant='stack-burger'] { --takeout-accent: #f5bf63; --takeout-action: #955d15; }
+.dark .takeout-shell[data-restaurant='mesa-bowl'] { --takeout-accent: #7dddaf; --takeout-action: #217452; }
+.takeout-shell .demo-header { border-bottom: 1px solid var(--border); }
+.takeout-shell .demo-identity p { display: none; }
+.takeout-shell .demo-identity h1 { font-size: 16px; font-weight: 600; }
+html.agent-ui-root .takeout-shell .demo-workspace {
+  --inset: clamp(20px, 4vw, 52px);
+  position: relative;
+  display: block;
+  max-width: 1224px;
+  padding: 24px var(--inset);
+}
+html.agent-ui-root .takeout-shell .demo-workspace-ready {
+  display: grid;
+  grid-template-columns: 1fr;
+  padding-block: clamp(24px, 5vh, 64px);
+}
+.takeout-shell .demo-sidebar {
+  position: absolute;
+  width: 186px;
+  right: var(--inset);
+  padding: 0;
+}
+.takeout-shell .demo-workspace-ready .demo-sidebar {
+  grid-column: 1;
+  right: 0;
+  align-self: start;
+}
+.takeout-shell .demo-agent {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.takeout-shell .demo-agent-control { position: static; order: 1; flex: none; }
+.takeout-shell .demo-signal-canvas { min-width: 0; height: 56px; }
+.takeout-shell .demo-workspace-session .demo-sidebar {
+  left: var(--inset);
+  top: 20px;
+  width: auto;
+  right: auto;
+  max-width: 50%;
+}
+.takeout-shell .demo-workspace-session .demo-signal-canvas { width: 146px; height: 44px; }
+.takeout-shell .demo-agent-copy { margin-left: 6px; }
+.takeout-shell .demo-agent-copy h2 { font-size: 15px; }
+.takeout-shell .demo-agent-copy p { margin-top: 0; }
+.takeout-shell .demo-session {
+  min-height: 525px;
+  height: calc(100dvh - var(--demo-header-bottom, 66px) - 48px);
+}
+.takeout-shell .demo-session:not(.demo-session-ended) > .demo-session-heading {
+  justify-content: flex-end;
+  align-items: center;
+  flex-direction: row;
+  padding: 0;
+  min-height: 40px;
+  margin-bottom: 12px;
+}
+.takeout-shell .demo-session:not(.demo-session-ended) .demo-session-heading h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.takeout-shell .demo-transcript-host { flex-direction: column; }
+.takeout-shell button:disabled { opacity: .55; cursor: not-allowed; }
+.takeout-shell :is(button, input, select):focus-visible { outline: 2px solid var(--takeout-accent); outline-offset: 2px; }
+.takeout-shell button { transition: background-color .15s, border-color .15s; }
+.takeout-photo { width: 100%; object-fit: cover; display: block; }
+.takeout-eyebrow { display: block; color: var(--takeout-accent); text-transform: uppercase; letter-spacing: .09em; font-size: 12px; font-weight: 700; }
+.takeout-muted { color: var(--muted-foreground); font-size: 14px; line-height: 1.55; }
+.takeout-welcome h2 { font-size: clamp(34px, 4vw, 54px); line-height: 1.12; letter-spacing: -.045em; font-weight: 600; }
+.takeout-welcome > p { margin-top: 10px; color: var(--muted-foreground); }
+.takeout-welcome h2 + p { font-size: 17px; }
+.takeout-restaurants, .takeout-category-grid, .takeout-item-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.takeout-restaurants { margin: 28px 0 20px; }
+.takeout-restaurants button, .takeout-category-grid button, .takeout-item-grid button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 0 0 17px;
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.takeout-restaurants .takeout-photo { height: clamp(132px, 21vh, 216px); }
+.takeout-restaurants strong, .takeout-category-grid span, .takeout-item-grid strong {
+  margin: 15px 18px 3px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.25;
+}
+.takeout-restaurants span, .takeout-category-grid small, .takeout-item-grid span {
+  margin: 0 18px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.takeout-restaurants button[aria-pressed='true'], .takeout-options label:has(input:checked) {
+  border-color: var(--takeout-accent);
+  background: var(--takeout-tint);
+  color: var(--foreground);
+}
+.takeout-restaurants button[aria-pressed='true'] { box-shadow: 0 0 0 1px var(--takeout-accent); }
+.takeout-restaurants button > svg {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  padding: 4px;
+  background: var(--takeout-action);
+  color: white;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  box-shadow: 0 0 0 2px white;
+}
+.takeout-preview { min-height: 138px; }
+.takeout-preview > p { margin-top: 10px; }
+.takeout-specials {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  text-align: left;
+  background: var(--takeout-tint);
+  color: var(--foreground);
+  border: 1px solid var(--takeout-edge);
+  border-radius: 15px;
+  padding: 12px 22px 12px 12px;
+}
+.takeout-specials .takeout-photo { width: 136px; height: 86px; border-radius: 10px; }
+.takeout-special-name { flex: 1; }
+.takeout-specials strong { display: block; font-size: 20px; font-weight: 600; line-height: 1.4; }
+.takeout-specials small, .takeout-price s { color: var(--muted-foreground); font-size: 14px; }
+.takeout-price { text-align: right; font-variant-numeric: tabular-nums; }
+.takeout-price strong { font-size: 24px; }
+.takeout-start, .takeout-shell .demo-ended-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.takeout-primary, .takeout-shell :is(.takeout-start, .demo-ended-actions) button:first-child {
+  background: var(--takeout-action);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+  min-height: 46px;
+  border-radius: 11px;
+  font-size: 16px;
+  padding: 10px 22px;
+}
+.takeout-shell :is(.takeout-start, .demo-ended-actions) button:last-child {
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  min-height: 46px;
+  border-radius: 11px;
+  font-size: 15px;
+}
+.takeout-shell :is(.takeout-primary, .takeout-start button, .demo-ended-actions button):enabled:hover { filter: brightness(1.1); }
 .takeout-workspace { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.takeout-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); padding: 0 0 12px; }
-.takeout-toolbar button { border-radius: 999px; padding: 9px 14px; border: 1px solid var(--border); font-size: 13px; white-space: nowrap; }
-.takeout-content { overflow-y: auto; padding: 18px 4px 20px; flex: 1; min-height: 0; scrollbar-gutter: stable; }
-.takeout-content h3 { font-size: 25px; line-height: 1.2; margin: 3px 0 10px; letter-spacing: -.025em; }
-.takeout-back { font-size: 12px; color: var(--takeout-accent); margin-bottom: 14px; }
-.takeout-specials { margin: 16px 0; background: var(--takeout-tint); border-radius: 12px; padding: 14px; }
-.takeout-specials h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--takeout-accent); margin-bottom: 8px; }
-.takeout-specials > button, .takeout-specials > div { display: flex; justify-content: space-between; width: 100%; text-align: left; gap: 14px; font-size: 14px; }
-.takeout-special-note { font-size: 13px; color: var(--takeout-accent); background: var(--takeout-tint); padding: 10px; border-radius: 8px; }
-.takeout-category-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.takeout-category-grid button { border: 1px solid var(--border); border-radius: 12px; padding: 24px 14px; text-align: left; }
-.takeout-category-grid span, .takeout-category-grid small { display: block; }
-.takeout-category-grid span { font-size: 17px; font-weight: 600; }
-.takeout-category-grid small { color: var(--muted-foreground); font-size: 11px; margin-top: 10px; }
-.takeout-item-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.takeout-item-grid > button { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; text-align: left; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-.takeout-item-grid > button > span:not(.takeout-food-mark) { color: var(--muted-foreground); font-size: 11px; line-height: 1.5; }
-.takeout-item-grid strong { font-size: 15px; }
-.takeout-item-grid small { font-size: 12px; color: var(--takeout-accent); }
-.takeout-food-mark { width: 100%; display: grid; place-items: center; height: 64px; border-radius: 8px; color: var(--takeout-accent); background: var(--takeout-tint); font-size: 40px; }
-.takeout-options { border: 0; display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
-.takeout-options legend { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
-.takeout-options label { display: flex; gap: 7px; align-items: center; padding: 9px 11px; border: 1px solid var(--border); border-radius: 9px; font-size: 12px; }
-.takeout-options label:has(input:checked) { border-color: var(--takeout-accent); background: var(--takeout-tint); }
-.takeout-options input { accent-color: var(--takeout-accent); }
-.takeout-quantity { display: flex; align-items: center; gap: 12px; font-size: 13px; margin: 18px 0; }
-.takeout-quantity input { width: 72px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
-.takeout-primary { background: var(--takeout-accent); color: white; padding: 12px 20px; border-radius: 10px; font-size: 14px; margin-top: 12px; min-height: 44px; }
-.takeout-shell button:disabled { opacity: .5; cursor: not-allowed; }
-.takeout-shell button:focus-visible, .takeout-shell input:focus-visible, .takeout-shell select:focus-visible { outline: 2px solid var(--takeout-accent); outline-offset: 3px; }
-.takeout-cart-lines { list-style: none; padding: 0; margin: 12px 0; }
-.takeout-cart-lines li { display: flex; gap: 10px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
-.takeout-cart-lines li > div { flex: 1; min-width: 0; }
-.takeout-cart-lines small { display: block; color: var(--muted-foreground); font-size: 11px; }
-.takeout-cart-lines button { color: var(--takeout-accent); font-size: 11px; }
-.takeout-total { margin: 20px 0; }
-.takeout-total > div { display: flex; justify-content: space-between; font-size: 13px; margin: 9px 0; }
-.takeout-total > div:last-child { border-top: 1px solid var(--border); padding-top: 12px; font-size: 20px; font-weight: 600; }
-.takeout-content select { display: block; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin-top: 8px; }
-.takeout-alert { font-size: 12px; padding: 10px; border-radius: 8px; background: var(--takeout-tint); margin: 8px 0; }
+.takeout-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-block: 1px solid var(--border); }
+.takeout-toolbar > strong { font-size: 20px; letter-spacing: -.025em; }
+.takeout-toolbar-actions { display: flex; align-items: center; gap: 16px; }
+.takeout-toolbar button, .takeout-back { display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; min-height: 36px; }
+.takeout-toolbar button:first-child { color: var(--muted-foreground); }
+.takeout-toolbar button:last-child { background: var(--takeout-tint); color: var(--takeout-accent); padding: 6px 15px; border: 1px solid var(--takeout-edge); border-radius: 999px; }
+.takeout-content { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 20px 10px 20px 4px; }
+.takeout-content h3 { font-size: clamp(26px, 3vw, 34px); line-height: 1.15; font-weight: 600; letter-spacing: -.035em; margin-bottom: 18px; }
+.takeout-back { color: var(--takeout-accent); margin: -8px 0 10px; }
+.takeout-category-grid { margin-top: 18px; }
+.takeout-category-grid .takeout-photo { height: clamp(100px, 18vh, 184px); }
+.takeout-category-grid span { display: flex; align-items: center; justify-content: space-between; align-self: stretch; }
+.takeout-item-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.takeout-item-grid .takeout-photo { height: clamp(146px, 27vh, 300px); }
+.takeout-item-grid small { margin: 1px 18px 8px; font-size: 16px; color: var(--takeout-accent); font-weight: 600; }
+.takeout-detail, .takeout-checkout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 36px; align-items: start; }
+.takeout-dish .takeout-photo { height: clamp(160px, 28vh, 330px); border-radius: 16px; margin-bottom: 18px; }
+.takeout-dish h3 { margin-bottom: 10px; }
+.takeout-special-note { color: var(--takeout-accent); margin: 6px 0; }
+.takeout-options { border: 0; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; min-width: 0; }
+.takeout-options legend { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+.takeout-options label, .takeout-quantity { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+.takeout-options label { background: var(--card); color: var(--foreground); padding: 8px 12px; min-height: 40px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.takeout-options input { accent-color: var(--takeout-accent); width: 16px; height: 16px; }
+.takeout-quantity input, .takeout-content select { padding: 8px; background: var(--card); color: var(--foreground); border: 1px solid var(--input); border-radius: 9px; }
+.takeout-quantity input { width: 65px; }
+.takeout-content select { display: block; width: 100%; margin: 6px 0 12px; }
+.takeout-add { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 12px 0 2px; border-top: 1px solid var(--border); background: var(--background); }
+.takeout-checkout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; }
+.takeout-cart-lines { list-style: none; padding: 0; margin: 0; }
+.takeout-cart-lines li { display: flex; gap: 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border); font-size: 17px; }
+.takeout-cart-lines li:first-child { padding-top: 0; }
+.takeout-cart-lines .takeout-photo { width: clamp(84px, 10vw, 128px); aspect-ratio: 1.15; height: auto; border-radius: 12px; flex-shrink: 0; }
+.takeout-cart-lines small { display: block; color: var(--muted-foreground); font-size: 14px; margin-top: 3px; }
+.takeout-line-price { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.takeout-line-price button { display: block; color: var(--takeout-accent); font-size: 14px; padding: 6px 0; }
+.takeout-summary:not(:empty) { padding: 22px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; }
+.takeout-summary .takeout-primary { margin-top: 16px; width: 100%; }
+.takeout-total > div { display: flex; justify-content: space-between; font-size: 16px; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+.takeout-total > div:last-child { border-top: 1px solid var(--border); padding-top: 14px; font-size: 22px; font-weight: 600; }
+.takeout-alert { font-size: 14px; border-radius: 8px; padding: 10px; background: var(--takeout-tint); margin-top: 8px; }
 .takeout-alert button { text-decoration: underline; font-weight: 600; }
 .takeout-captions { border-top: 1px solid var(--border); padding: 12px 4px; flex-shrink: 0; }
-.takeout-caption-label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--takeout-accent); margin-bottom: 6px; }
-.takeout-caption-label button { font-size: 10px; text-decoration: underline; }
-.takeout-caption-text { max-height: 66px; overflow-y: auto; font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
-.takeout-captions[data-expanded='true'] .takeout-caption-text { max-height: 180px; }
-.takeout-complete { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; flex: 1; min-height: 220px; padding: 24px; }
-.takeout-complete h2 { font-size: clamp(24px, 4vw, 38px); margin: 12px 0; overflow-wrap: anywhere; }
-.takeout-complete p { font-size: 13px; color: var(--muted-foreground); }
-@media (max-width: 760px) {
-  .takeout-shell .demo-workspace, .takeout-shell .demo-workspace-ready, .takeout-shell .demo-workspace-session { display: flex; flex-direction: column; padding: 16px; gap: 12px; min-height: auto; }
-  .takeout-shell .demo-sidebar { width: 100%; order: -1; }
-  .takeout-shell .demo-agent { max-width: 190px; margin: 0 auto; }
-  .takeout-shell .demo-signal-canvas { height: 60px; }
-  .takeout-shell .demo-agent-copy h2 { font-size: 12px; }
-  .takeout-shell .demo-agent-copy p { display: none; }
-  .takeout-shell .demo-session { height: max(560px, calc(100dvh - 230px)); }
-  .takeout-restaurants { gap: 7px; }
-  .takeout-restaurants button { padding: 12px 9px; }
-  .takeout-restaurants strong { font-size: 12px; }
-  .takeout-restaurants span { font-size: 10px; }
-  .takeout-category-grid { gap: 7px; }
-  .takeout-category-grid button { padding: 18px 10px; }
-  .takeout-category-grid span { font-size: 14px; }
-  .takeout-toolbar .takeout-muted { display: block; font-size: 10px; }
-  .takeout-caption-text { max-height: 58px; }
+.takeout-caption-label { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--takeout-accent); margin-bottom: 4px; }
+.takeout-caption-label button { font-size: 12px; text-decoration: underline; }
+.takeout-caption-text { max-height: 72px; overflow-y: auto; font-size: 16px; line-height: 1.5; white-space: pre-wrap; }
+.takeout-captions[data-expanded='true'] .takeout-caption-text { max-height: min(180px, 24dvh); }
+.takeout-complete, .takeout-shell .demo-session-ended { display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center; gap: 12px; }
+.takeout-complete { flex: 1; min-height: 0; }
+.takeout-shell .takeout-check { color: var(--takeout-accent); width: 48px; height: 48px; }
+.takeout-shell .demo-session-ended { height: auto; margin: 0; min-height: calc(100dvh - var(--demo-header-bottom, 66px) - 48px); }
+.takeout-shell .demo-session-ended .demo-session-heading { margin: 0; padding: 0; }
+.takeout-complete h2, .takeout-shell .demo-session-ended .demo-session-heading h2 { font-size: clamp(22px, 4vw, 42px); font-weight: 600; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.takeout-complete p, .takeout-shell .demo-session-ended p { font-size: 15px; color: var(--muted-foreground); }
+.takeout-shell .demo-session-ended .takeout-restaurants { width: min(100%, 820px); margin: 14px 0; }
+.takeout-shell .demo-session-ended .takeout-photo { height: clamp(92px, 15vh, 150px); }
+.takeout-shell .demo-ended-actions { margin: 0; }
+@media (hover: hover) {
+  :is(.takeout-restaurants, .takeout-category-grid, .takeout-item-grid) button:enabled:hover,
+  button.takeout-specials:enabled:hover, .takeout-options label:hover { border-color: var(--takeout-accent); }
 }
-@media (prefers-color-scheme: dark) {
-  .takeout-shell { --takeout-tint: #2b201b; }
-  .takeout-shell[data-restaurant='stack-burger'] { --takeout-tint: #2c2517; }
-  .takeout-shell[data-restaurant='mesa-bowl'] { --takeout-tint: #18291f; }
-}
-
-.takeout-toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.takeout-toolbar-actions button:first-child { font-size: 10px; border: 0; text-decoration: underline; }
-.takeout-eyebrow, .takeout-back, .takeout-special-note, .takeout-specials h4,
-.takeout-item-grid small, .takeout-caption-label { color: var(--takeout-label, var(--takeout-accent)); }
 @media (max-width: 800px) {
-  .takeout-shell .demo-workspace-ready .demo-sidebar,
-  .takeout-shell .demo-workspace-session .demo-sidebar { position: static; top: auto; right: auto; width: 100%; padding: 0; }
-  .takeout-shell .demo-agent-copy { position: static; }
+  html.agent-ui-root .takeout-shell .demo-header { padding: 10px 16px; gap: 6px; }
+  .takeout-shell .demo-brand-group { gap: 10px; }
+  .takeout-shell .demo-identity h1 { font-size: 14px; }
+  html.agent-ui-root .takeout-shell .demo-workspace { --inset: 16px; padding-block: 12px; }
+  html.agent-ui-root .takeout-shell .demo-workspace-ready { padding-block: 24px; align-content: start; }
+  .takeout-shell .demo-workspace-ready .demo-sidebar { display: none; }
+  .takeout-shell .demo-workspace-session .demo-sidebar { top: 11px; }
+  .takeout-shell .demo-workspace-session .demo-signal-canvas { width: 102px; height: 32px; }
+  .takeout-shell .demo-agent-control { position: static; }
+  .takeout-shell .demo-session { height: calc(100dvh - var(--demo-header-bottom, 90px) - 24px - env(safe-area-inset-bottom)); min-height: 470px; }
+  .takeout-shell .demo-session:not(.demo-session-ended) > .demo-session-heading { min-height: 32px; margin-bottom: 6px; }
+  .takeout-shell .demo-session-meta { gap: 8px; }
+  .takeout-shell .demo-session-ended { height: auto; min-height: 440px; }
+  html.agent-ui-root .takeout-shell .demo-dock-host { padding: 6px 0 0; margin: 0; }
+  html.agent-ui-root .takeout-shell .demo-voice-dock { padding: 5px; gap: 5px; }
+  .takeout-restaurants, .takeout-category-grid, .takeout-item-grid { gap: 10px; }
+  .takeout-restaurants strong, .takeout-category-grid span, .takeout-item-grid strong { font-size: 16px; margin: 10px 10px 3px; }
+  .takeout-restaurants span, .takeout-category-grid small, .takeout-item-grid span, .takeout-item-grid small { margin-inline: 10px; font-size: 13px; }
+  .takeout-restaurants button, .takeout-category-grid button, .takeout-item-grid button { border-radius: 12px; padding-bottom: 12px; }
+  .takeout-restaurants button > svg { width: 22px; height: 22px; right: 8px; top: 8px; }
+  .takeout-content { padding: 14px 5px 14px 2px; }
+  .takeout-content h3 { margin-bottom: 12px; font-size: 23px; }
+  .takeout-toolbar { padding: 8px 0; }
+  .takeout-toolbar-actions { gap: 10px; }
+  .takeout-toolbar > strong { font-size: 16px; }
+  .takeout-toolbar button { font-size: 12px; }
+  .takeout-toolbar button:last-child { padding-inline: 10px; }
+  .takeout-back { margin: -6px 0 6px; min-height: 30px; }
+  .takeout-detail, .takeout-checkout { display: block; }
+  .takeout-dish { display: grid; grid-template-columns: 92px 1fr; column-gap: 14px; align-items: center; margin-bottom: 12px; }
+  .takeout-dish .takeout-photo { width: 92px; height: 90px; grid-row: 1 / 4; margin: 0; border-radius: 12px; }
+  .takeout-dish h3 { margin-bottom: 2px; }
+  .takeout-dish p { font-size: 12px; line-height: 1.4; }
+  .takeout-options { gap: 6px; margin-bottom: 12px; }
+  .takeout-options legend { font-size: 14px; margin-bottom: 4px; }
+  .takeout-options label { font-size: 13px; gap: 5px; padding: 7px 9px; min-height: 36px; }
+  .takeout-options input { width: 14px; height: 14px; }
+  .takeout-add { position: sticky; bottom: -14px; padding: 9px 0; }
+  .takeout-add .takeout-primary { flex: 1; }
+  .takeout-cart-lines li { font-size: 15px; gap: 11px; padding-bottom: 12px; }
+  .takeout-cart-lines .takeout-photo { width: 76px; }
+  .takeout-cart-lines small, .takeout-muted { font-size: 13px; }
+  .takeout-summary:not(:empty) { margin-top: 12px; padding: 14px; }
+  .takeout-summary .takeout-primary { margin-top: 8px; }
+  .takeout-total > div { margin-bottom: 6px; font-size: 14px; }
+  .takeout-total > div:last-child { padding-top: 6px; font-size: 18px; }
+  .takeout-captions { padding: 8px 2px; }
+  .takeout-caption-text { max-height: 60px; line-height: 20px; font-size: 14px; }
+  .takeout-caption-label { font-size: 12px; margin-bottom: 2px; }
 }
-@media (prefers-color-scheme: dark) {
-  .takeout-shell { --takeout-label: #efb18c; }
-  .takeout-shell[data-restaurant='stack-burger'] { --takeout-label: #e8bd72; }
-  .takeout-shell[data-restaurant='mesa-bowl'] { --takeout-label: #8fc7a5; }
+@media (max-width: 600px) {
+  .takeout-shell .demo-header { flex-wrap: wrap; justify-content: center; }
+  .takeout-shell .demo-brand-group { flex-basis: auto; }
+  .takeout-shell .demo-header-actions { margin: 0; gap: 8px; }
+  .takeout-shell .demo-workspace-ready .demo-main-content { min-width: 0; }
+  .takeout-welcome h2 + p { font-size: 15px; }
+  .takeout-restaurants { margin: 20px 0 16px; }
+  .takeout-restaurants span { display: none; }
+  .takeout-restaurants strong, .takeout-category-grid span { font-size: 14px; margin-inline: 9px; }
+  .takeout-restaurants .takeout-photo, .takeout-category-grid .takeout-photo { height: clamp(80px, 23vw, 125px); }
+  .takeout-category-grid span svg { display: none; }
+  .takeout-category-grid { margin-top: 12px; }
+  .takeout-specials { padding: 10px; gap: 10px; }
+  .takeout-specials .takeout-photo { width: 76px; height: 76px; }
+  .takeout-specials strong { font-size: 16px; }
+  .takeout-eyebrow { font-size: 10px; }
+  .takeout-specials small, .takeout-price s { font-size: 12px; }
+  .takeout-start { margin-top: 16px; gap: 10px; }
+  .takeout-shell .takeout-start button { width: 100%; }
+  .takeout-welcome > .takeout-muted { text-align: center; }
+  .takeout-item-grid { grid-template-columns: 1fr; }
+  .takeout-item-grid button { display: grid; grid-template-columns: 28% 1fr; padding: 10px; align-items: center; }
+  .takeout-item-grid .takeout-photo { height: 108px; grid-row: 1 / 4; border-radius: 8px; }
+  .takeout-item-grid strong, .takeout-item-grid small, .takeout-item-grid span { margin: 0 0 3px 12px; }
+  .takeout-item-grid span { font-size: 12px; line-height: 1.4; }
+  .takeout-shell .demo-session-timer { font-size: 11px; }
+  .takeout-shell .demo-workspace-session .demo-signal-canvas { width: 80px; }
+}
+@media (max-width: 370px) {
+  html.agent-ui-root .takeout-shell .demo-workspace { --inset: 10px; }
+  .takeout-shell .demo-workspace-session .demo-signal-canvas { width: 58px; }
+  .takeout-toolbar, .takeout-toolbar-actions { gap: 5px; }
+  .takeout-toolbar > strong { font-size: 14px; }
+  .takeout-toolbar button { font-size: 11px; }
+  .takeout-specials .takeout-photo { width: 60px; height: 64px; }
+  .takeout-options label { padding-inline: 6px; font-size: 12px; }
 }

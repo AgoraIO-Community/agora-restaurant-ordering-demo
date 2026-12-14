@@ -100,7 +100,7 @@ export function VoiceDock({
           </TooltipTrigger>
           <TooltipContent>{transcriptLabel}</TooltipContent>
         </Tooltip>
-        <Button variant="primary" onClick={onBuild}>Build Now</Button>
+        <Button variant="secondary" onClick={onBuild}>Build Now</Button>
       </div>
     </Surface>
   );

@@ -20,6 +20,10 @@ The order number is the terminal view. Brief agent confirmation finishes before 
 
 ## Review fixes and deployment boundaries
 
+`invite-agent` reserves a numeric UID for each call and returns it as `agent_uid`. The agent token, RTC events, captions and RTM user messages use that UID. The reservation expires after the tool lifetime. Use shared Redis for multiple server instances.
+
+The session stores the previous cart and one pending voice edit outside the browser snapshot. On a stale revision, `resolveCartChange` retries the saved lines against the current cart under the same compare-and-set operation. Independent item changes merge. Conflicting changes to one item or an unknown base require clarification. Recording a conflict invalidates the quote and advances the RTM revision. Browser snapshots expose only `cartChangePending` for the edit. Quote creation and payment are blocked inside the session transaction until retry or discard. Both paths require a fresh quote.
+
 Session keys and serialized records use schema version 2. Older sessions return an expired-session response and require a restart; rolling old/new builds do not mutate one another’s records. This intentionally avoids partially migrating live calls.
 
 For browser mutation authorization, an explicit RESTAURANT_BROWSER_ORIGIN is canonical. Otherwise direct access compares the request protocol plus Host (including standalone HOSTNAME=0.0.0.0) and allows the configured public tool origin. Arbitrary forwarded headers never authorize an origin. Split frontend/backend hosting must configure the public browser origin.

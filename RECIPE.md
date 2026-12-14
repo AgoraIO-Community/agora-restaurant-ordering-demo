@@ -34,6 +34,8 @@ Run `pnpm run verify`. New `verify:takeout` covers all profiles, modifiers, dail
 
 ## Setup and rollout checks
 
+Check concurrent calls with distinct `agent_uid` values. A browser action should reach only that call. On `cart_changed`, use `resolveCartChange` with the saved edit ID and latest revision. If the edits overlap, ask the caller before discarding the saved change. Submit identical items on one line with the requested quantity. A pending voice edit pauses checkout. After retry or discard, call `quoteOrder` again and confirm the new total before payment.
+
 Run doctor with the effective environment; shell settings override `.env.local`. It checks all three profile voices, HTTPS tool origin and RTM credentials before startup. Set RESTAURANT_BROWSER_ORIGIN for split hosting/proxies; HTTP localhost is allowed only for local browser testing. Old Redis schema sessions expire on upgrade and users start again.
 
 Run `pnpm run verify:takeout-review` for the six review regressions. Set REDIS_URL to an isolated test database to exercise Redis CAS; the test deletes only its own created session keys. Retest actual Mesa Bowl speech, caption provenance and standalone browser checkout separately.

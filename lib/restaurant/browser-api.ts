@@ -2,6 +2,17 @@ import { NextResponse } from 'next/server';
 import { RestaurantProblem } from './business';
 import { bearerToken, sessionForToken } from './store';
 
+export async function browserSnapshot(token: string) {
+  const session = await sessionForToken(token, 'read');
+  if (!session) return null;
+  const { data, edits } = session;
+  if (edits?.pending) {
+    const view = data.view.kind === 'quote' || data.view.kind === 'payment' ? { kind: 'cart' } : data.view;
+    return { ...data, view, quote: undefined, cartChangePending: true };
+  }
+  return data.quote && data.quote.expiresAt <= Date.now() ? { ...data, quote: undefined } : data;
+}
+
 // Never trust Forwarded/X-Forwarded-* supplied by an arbitrary client. A split
 // frontend/proxy can explicitly configure its canonical public browser origin.
 export function browserOrigins(request: Request): string[] {

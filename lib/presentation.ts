@@ -4,8 +4,8 @@ export type { ScenarioPresentation } from '@/types/presentation';
 export const presentation: ScenarioPresentation = {
   "id": "restaurant-ordering",
   "name": "Takeout & Delivery Ordering",
-  "purpose": "Order pizza for dine-in, pickup, or delivery, or book a table.",
-  "summary": "Order pizza for dine-in, pickup, or delivery, or book a table.",
+  "purpose": "Order by voice or tap the menu.",
+  "summary": "Choose a restaurant and order for pickup or delivery.",
   "featuresHeading": "In this conversation",
   "features": [
     {
