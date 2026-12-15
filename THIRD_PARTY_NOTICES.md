@@ -18,4 +18,4 @@ The interface uses the installed Helvetica Neue font when available, followed by
 
 ## Menu images
 
-The 16 menu illustrations in `public/menu/` were generated from text prompts with ChatGPT for this demo and cropped to 760 × 520 WebP files. They depict sample servings.
+The 16 menu illustrations in `docs/menu/` were generated from text prompts with ChatGPT for this demo and cropped to 760 × 520 WebP files. They depict sample servings.

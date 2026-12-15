@@ -14,8 +14,12 @@ type WorkspaceState = RestaurantState & {
 };
 const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 
+// This published snapshot predates the move to docs/menu, so its GitHub path still uses public/menu.
+const menuImageBase =
+  'https://raw.githubusercontent.com/AgoraIO-Community/agora-restaurant-ordering-demo/dda0687bff2df2c4dcfda17b6e656e180127ee7d/public/menu';
+
 export function MenuPhoto({ itemId }: { itemId: string }) {
-  return <Image className="takeout-photo" src={`/menu/${itemId}.webp`} width={760} height={520} alt="" />;
+  return <Image className="takeout-photo" src={`${menuImageBase}/${itemId}.webp`} width={760} height={520} alt="" />;
 }
 
 function Specials({ catalog, onChoose, pending }: {
