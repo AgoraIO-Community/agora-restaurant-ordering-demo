@@ -6,7 +6,7 @@ Three fictional restaurant experiences: pizza, burger counter and fast-casual Me
 
 ## 2. Prerequisites and configuration
 
-Use Node.js 24 and pnpm 9.15.9. Copy `env.local.example` to `.env.local`; configure Agora App ID/certificate, RTM Customer ID/Secret and three supported MiniMax voice IDs. Set `RESTAURANT_TOOL_ORIGIN` to the public HTTPS app origin (ngrok locally). Use Redis for Vercel/multiple instances; one local process can use memory, lost on restart. No payment provider account is needed.
+Use Node.js 24 and pnpm 9.15.9. Copy `env.local.example` to `.env.local`; configure Agora App ID/certificate, RTM Customer ID/Secret. The example provides three public MiniMax voice IDs: Friendly Guy for North Pier Pizza, Upbeat Woman for Stack Burger and Calm Woman for Mesa Bowl. You can replace these with other supported voices. These selections are based on the [MiniMax catalog](https://platform.minimax.io/docs/faq/system-voice-id) and have not yet been tested in live demo calls. Set `RESTAURANT_TOOL_ORIGIN` to the public HTTPS app origin (ngrok locally). Use Redis for Vercel/multiple instances; one local process can use memory, lost on restart. No payment provider account is needed.
 
 ## 3. Run locally
 

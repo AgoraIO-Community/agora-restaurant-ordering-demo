@@ -70,7 +70,20 @@ try {
         if (!source.includes(releaseCheck)) throw new Error('Update the template CI transformation for the upstream scaffold test step.');
         bytes = Buffer.from(source.replace(releaseCheck, ''));
       }
-      if (file === 'env.local.example' && bytes.toString().split(/\r?\n/).some(line => /^\s*[A-Za-z_][A-Za-z0-9_]*\s*=\s*\S/.test(line))) throw new Error('Environment example must have blank values.');
+      if (file === 'env.local.example') {
+        // Only these public voice defaults may ship with values; credentials stay blank.
+        const publicDefaults = new Map([
+          ['RESTAURANT_PIZZA_VOICE_ID', 'English_FriendlyPerson'],
+          ['RESTAURANT_BURGER_VOICE_ID', 'English_Upbeat_Woman'],
+          ['RESTAURANT_MEXICAN_VOICE_ID', 'English_CalmWoman'],
+        ]);
+        for (const line of bytes.toString().split(/\r?\n/)) {
+          const assignment = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+          if (assignment && assignment[2].trim() && publicDefaults.get(assignment[1]) !== assignment[2].trim()) {
+            throw new Error('Environment example must have blank values except for approved public voice defaults.');
+          }
+        }
+      }
       const stored = file.split('/').map(part => {
         if (part.startsWith('__dot__')) throw new Error('Reserved template filename: ' + file);
         return part.startsWith('.') ? '__dot__' + part.slice(1) : part;
