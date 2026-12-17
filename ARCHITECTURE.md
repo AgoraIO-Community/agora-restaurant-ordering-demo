@@ -10,6 +10,10 @@ A browser payment request approves a valid quote and creates its order in one at
 
 ## Delivery and model context
 
+`RestaurantCaptions` uses the completed agent turn and the workspace’s existing menu, view and order snapshot to select local **Try saying** examples. Cycling through them changes only the visible text. Suggestions are excluded from the transcript and RTM context.
+
+If the SDK still reports speaking after playback, the UI waits for 1.6 seconds of quiet on the agent audio track after detecting speech. The inspector continues to show the SDK state. New speech hides the suggestion.
+
 After commit, the server publishes `restaurant.state_changed` with session ID, revision and restaurant ID using Agora REST RTM. UI ignores stale events and fetches the authorized snapshot on changes/reconnect. No timer polling. Failed publishing does not roll back order creation; explicit recovery remains available.
 
 Browser edits render their server response and send a factual SDK `sendText(TEXT, APPEND)` message so the model reads updated state. Custom browser RTM payloads do not automatically become model history. Generated menu UI is a validated view descriptor rendered with fixed components.

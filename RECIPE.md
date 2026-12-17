@@ -14,6 +14,8 @@ Run `pnpm install --frozen-lockfile`, `pnpm dev`, then visit the local page. Sel
 
 ## 4. Walkthrough
 
+After the greeting, read the **Try saying** example below the captions. Use the refresh button to see another suggestion. Only your spoken reply goes to the agent. Suggestions disappear as your speech is transcribed and during payment.
+
 Ask for today's special, open an item and customize it by voice or click. Review the quote, confirm and click **Pay (simulated)**. Every valid payment atomically approves and creates its order. The server returns one order and RTM updates the final order number. No money, food order or kitchen action occurs.
 
 ## 5. Tool and UI flow

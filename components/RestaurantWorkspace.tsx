@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RTMClient } from 'agora-rtm';
 import Image from 'next/image';
 import { ArrowLeft, ArrowRight, CircleCheck, ShoppingBag } from 'lucide-react';
 import type { RestaurantState } from '@/lib/restaurant/types';
+import type { SuggestionContext } from '@/lib/restaurant/suggestions';
 
 import type { MenuItem, restaurantCatalog } from '@/lib/restaurant/catalog';
 export type RestaurantCatalog = ReturnType<typeof restaurantCatalog>;
@@ -70,7 +71,8 @@ export function RestaurantMenuPreview({ restaurantId }: { restaurantId: string }
   </div>;
 }
 
-export function RestaurantWorkspace({ agentUID, token, restaurantId, rtmClient, onOrderComplete, onSwitchRestaurant, prepareApplicationContext }: {
+export function RestaurantWorkspace({ agentUID, token, restaurantId, rtmClient, onOrderComplete, onSwitchRestaurant, prepareApplicationContext, children }: {
+  children: (context?: SuggestionContext) => ReactNode;
   agentUID: string;
   prepareApplicationContext: (message: string) => string;
   token?: string | null; restaurantId: string; rtmClient: RTMClient; onOrderComplete: (number: string) => void; onSwitchRestaurant: () => void;
@@ -211,13 +213,17 @@ export function RestaurantWorkspace({ agentUID, token, restaurantId, rtmClient, 
     finally { setPending(false); }
   };
   const order = state?.orders.at(-1);
-  if (!token) return <div className="takeout-panel"><h3>Ordering is unavailable</h3><p>The tool server is not configured for this session. End the call and check the recipe setup.</p></div>;
-  if (order) return <div className="takeout-complete" role="status"><CircleCheck className="takeout-check" size={52} aria-hidden="true" /><span className="takeout-eyebrow">Demo complete</span><h2>Order #{order.number}</h2><p>Simulated payment approved. No charge or real food order.</p></div>;
-  if (!catalog || !state) return <div className="takeout-panel"><p>{error || 'Loading your restaurant…'}</p><button type="button" onClick={() => void refresh().catch(error => setError(error.message))}>Retry</button></div>;
+  if (!token) return <><div className="takeout-panel"><h3>Ordering is unavailable</h3><p>The tool server is not configured for this session. End the call and check the recipe setup.</p></div>{children()}</>;
+  if (order) return <><div className="takeout-complete" role="status"><CircleCheck className="takeout-check" size={52} aria-hidden="true" /><span className="takeout-eyebrow">Demo complete</span><h2>Order #{order.number}</h2><p>Simulated payment approved. No charge or real food order.</p></div>{children()}</>;
+  if (!catalog || !state) return <><div className="takeout-panel"><p>{error || 'Loading your restaurant…'}</p><button type="button" onClick={() => void refresh().catch(error => setError(error.message))}>Retry</button></div>{children()}</>;
   const items = catalog.menu;
   const categories = [...new Set(items.map(item => item.category))];
   const selected = items.find(item => item.id === view.itemId);
-  return <div className="takeout-workspace" aria-busy={pending}>
+  const context = connected && !pending && !error && !contextError && !suggestedView
+    ? { menu: items, state, view }
+    : undefined;
+  return <>
+  <div className="takeout-workspace" aria-busy={pending}>
     <div className="takeout-toolbar">
       <strong>{catalog.business}</strong>
       <div className="takeout-toolbar-actions">
@@ -312,7 +318,9 @@ export function RestaurantWorkspace({ agentUID, token, restaurantId, rtmClient, 
         </div>
       </>}
     </div>
-  </div>;
+  </div>
+  {children(context)}
+  </>;
 }
 
 function ItemDetail({ item, extraToppings, special, pending, onDirty, onAdd }: { item: MenuItem; extraToppings: string[]; special?: RestaurantCatalog['specials'][number]; pending: boolean; onDirty: () => void; onAdd: (line: Record<string, unknown>) => Promise<boolean> }) {

@@ -22,6 +22,7 @@ Order by voice or click at three fictional restaurants: North Pier Pizza, Stack 
 ## Features
 
 - Browse three profile-specific menus, required modifiers and dynamically dated specials.
+- Read a **Try saying** example below the captions or use the refresh button for another idea. Speak in your own words whenever you like.
 - Choose a dining option and revise the order during the conversation.
 - Review a server quote, tap Pay (simulated), and finish at the order number. No card information or payment provider is needed.
 - Receive RTM-driven state updates without interval polling; reconnect and explicit retry recover state.

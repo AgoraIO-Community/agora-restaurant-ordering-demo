@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { restaurantCatalog, RESTAURANTS } from '../lib/restaurant/catalog';
+import { speechSuggestions } from '../lib/restaurant/suggestions';
 import { createRestaurantSession, sessionForToken } from '../lib/restaurant/store';
 import { runRestaurantTool, approveDemoPayment } from '../lib/restaurant/business';
 import { getScenarioPrompt } from '../lib/agent-config';
@@ -22,12 +23,35 @@ async function main() {
     assert.ok(prompt.includes(profile.business));
     assert.ok(prompt.includes(restaurantCatalog(profile.id).localDate));
     const session = await createRestaurantSession(profile.id);
+    const stateBeforeOrdering = (await sessionForToken(session.readToken, 'read'))!.data;
+    const initial = { menu: profile.menu, state: stateBeforeOrdering, view: stateBeforeOrdering.view };
+    const opening = speechSuggestions('What would you like today?', initial);
+    for (const item of profile.menu.filter(entry => entry.soldOut)) {
+      assert.ok(opening.every(reply => !reply.toLowerCase().includes(item.name.toLowerCase())));
+    }
+    if (profile.id === 'stack-burger') {
+      assert.deepEqual(speechSuggestions('Would you like a single or a double?', initial), ['Single, please.', 'Double, please.']);
+    }
+    if (profile.id === 'mesa-bowl') {
+      assert.equal(speechSuggestions('Chicken it is. White or brown rice?', initial)[0], 'White rice, please.');
+      assert.equal(speechSuggestions('Would you like a regular size?', initial)[0], 'Regular, please.');
+    }
     const input = profile.id==='north-pier' ? {itemId:'garden',size:'large',quantity:1} : profile.id==='stack-burger' ? {itemId:'classic',size:'single',quantity:1,modifiers:{meal:['make-meal'],side:['fries'],drink:['soda']}} : {itemId:'bowl',size:'regular',quantity:1,modifiers:{protein:['chicken'],rice:['brown-rice'],beans:['no-beans'],extras:['guacamole']}};
     if (profile.id==='mesa-bowl') await assert.rejects(runRestaurantTool(session.toolToken,'updateCart',{revision:0,items:[{itemId:'bowl',size:'regular',quantity:1}]}),/Choose/);
     if (profile.id==='stack-burger') await assert.rejects(runRestaurantTool(session.toolToken,'updateCart',{revision:0,items:[{...input,modifiers:{meal:['make-meal']}}]}),/side and drink/);
     await runRestaurantTool(session.toolToken,'updateCart',{revision:0,items:[input]});
+    const bag = (await sessionForToken(session.readToken, 'read'))!.data;
+    const upsell = 'Would you like to add a drink? We have a special today!';
+    const replies = speechSuggestions(upsell, { menu: profile.menu, state: bag, view: bag.view });
+    assert.equal(replies[0], 'No thanks, that’s all. I’ll pick it up.');
     await runRestaurantTool(session.toolToken,'quoteOrder',{fulfillment:'pickup'});
-    const quote = (await sessionForToken(session.readToken,'read'))!.data.quote!;
+    const quoted = (await sessionForToken(session.readToken,'read'))!.data;
+    const quote = quoted.quote!;
+    const context = { menu: profile.menu, state: quoted, view: quoted.view };
+    const question = 'Your order is for pickup. Would you like to confirm?';
+    assert.equal(speechSuggestions(question, context)[0], 'Yes, that looks right.');
+    assert.equal(speechSuggestions(question, context, quote.expiresAt)[0], 'Could I get an updated total?');
+    assert.deepEqual(speechSuggestions(question, { ...context, view: { kind: 'payment' } }), []);
     await assert.rejects(runRestaurantTool(session.toolToken,'placeOrder',{quoteId:quote.id}),/payment/);
     const other = await createRestaurantSession(profile.id);
     await assert.rejects(approveDemoPayment(other.readToken,{quoteId:quote.id,revision:quote.revision,idempotencyKey:'stolen'}),/current quote/);

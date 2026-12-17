@@ -17,6 +17,7 @@ import {
   AgentState,
   MessageSalStatus,
   TranscriptHelperMode,
+  TurnStatus,
   type TranscriptHelperItem,
   type UserTranscription,
   type AgentTranscription,
@@ -590,7 +591,7 @@ export default function ConversationComponent({
                   ? 'listening'
                   : 'ready';
 
-  const signalState = mapSignalState(
+  const reportedState = mapSignalState(
     agentState,
     isAgentConnected,
     connectionState,
@@ -599,6 +600,32 @@ export default function ConversationComponent({
   const agentAudioTrack = remoteUsers.find(
     (user) => String(user.uid) === agentUID,
   )?.audioTrack;
+  const last = transcript.at(-1);
+  const agentCaptionReady = !currentInProgressMessage && last?.status === TurnStatus.END
+    && String(last.uid) === agentUID;
+  const [playbackQuiet, setPlaybackQuiet] = useState(false);
+  useEffect(() => {
+    setPlaybackQuiet(false);
+    if (!agentCaptionReady || reportedState !== 'speaking' || !agentAudioTrack) return;
+
+    // A remote turn can finish playing without a transition back to listening.
+    // Require actual audio first. TEXT captions can arrive ahead of playback.
+    let lastSound = 0;
+    const timer = window.setInterval(() => {
+      try {
+        if (agentAudioTrack.getVolumeLevel() > 0.005) lastSound = performance.now();
+        setPlaybackQuiet(lastSound > 0 && performance.now() - lastSound >= 1600);
+      } catch {
+        window.clearInterval(timer);
+        setPlaybackQuiet(false);
+      }
+    }, 150);
+    return () => window.clearInterval(timer);
+  }, [agentAudioTrack, agentCaptionReady, last?.turn_id, reportedState]);
+
+  const signalState = reportedState === 'speaking' && playbackQuiet ? 'listening' : reportedState;
+  const canSuggest = agentCaptionReady && !ending && microphoneState === 'on'
+    && connectionSeverity === 'normal' && (signalState === 'listening' || signalState === 'idle');
   useEffect(() => {
     onActivityChange?.({
       state: signalState,
@@ -631,7 +658,7 @@ export default function ConversationComponent({
       startedAt: agoraData.startedAt ?? null,
       endedAt: null,
       transport: connectionState,
-      agentState: signalState,
+      agentState: reportedState,
       microphoneState,
       metrics: agentMetrics,
       turns,
@@ -654,7 +681,7 @@ export default function ConversationComponent({
     onInspectionChange,
     agoraData.startedAt,
     connectionState,
-    signalState,
+    reportedState,
     microphoneState,
     agentMetrics,
     turns,
@@ -753,8 +780,24 @@ export default function ConversationComponent({
       }
       transcriptPanel={
         <>
-          <RestaurantWorkspace agentUID={agentUID} prepareApplicationContext={prepareApplicationContext} token={restaurantReadToken} restaurantId={restaurantId} rtmClient={rtmClient} onOrderComplete={handleOrderComplete} onSwitchRestaurant={() => void onEndConversation()} />
-          <RestaurantCaptions messages={currentInProgressMessage ? [...messageList, currentInProgressMessage] : messageList} agentUID={agentUID} hidden={!conversationOpen} />
+          <RestaurantWorkspace
+            agentUID={agentUID}
+            prepareApplicationContext={prepareApplicationContext}
+            token={restaurantReadToken}
+            restaurantId={restaurantId}
+            rtmClient={rtmClient}
+            onOrderComplete={handleOrderComplete}
+            onSwitchRestaurant={() => void onEndConversation()}
+          >
+            {context => (
+              <RestaurantCaptions
+                messages={currentInProgressMessage ? [...messageList, currentInProgressMessage] : messageList}
+                agentUID={agentUID}
+                hidden={!conversationOpen}
+                suggestionContext={canSuggest ? context : undefined}
+              />
+            )}
+          </RestaurantWorkspace>
           {!conversationOpen ? (
             <div className="demo-hidden-transcript">
               <p>Transcript is hidden.</p>
