@@ -597,13 +597,13 @@ export default function ConversationComponent({
     connectionState,
     connectionSeverity === 'error' || !!microphoneError,
   );
-  const agentAudioTrack = remoteUsers.find(
-    (user) => String(user.uid) === agentUID,
-  )?.audioTrack;
   const last = transcript.at(-1);
   const agentCaptionReady = !currentInProgressMessage && last?.status === TurnStatus.END
     && String(last.uid) === agentUID;
   const [playbackQuiet, setPlaybackQuiet] = useState(false);
+  const agentAudioTrack = remoteUsers.find(
+    (user) => String(user.uid) === agentUID,
+  )?.audioTrack;
   useEffect(() => {
     setPlaybackQuiet(false);
     if (!agentCaptionReady || reportedState !== 'speaking' || !agentAudioTrack) return;
