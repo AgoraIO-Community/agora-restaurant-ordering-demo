@@ -41,3 +41,17 @@ Check concurrent calls with distinct `agent_uid` values. A browser action should
 Run doctor with the effective environment; shell settings override `.env.local`. It checks all three profile voices, HTTPS tool origin and RTM credentials before startup. Set RESTAURANT_BROWSER_ORIGIN for split hosting/proxies; HTTP localhost is allowed only for local browser testing. Old Redis schema sessions expire on upgrade and users start again.
 
 Run `pnpm run verify:takeout-review` for the six review regressions. Set REDIS_URL to an isolated test database to exercise Redis CAS; the test deletes only its own created session keys. Retest actual Mesa Bowl speech, caption provenance and standalone browser checkout separately.
+
+## Start with Agora CLI
+
+With Node.js 24, pnpm 9.15.9 and the authenticated Agora CLI, choose an existing project with RTC, Signaling and Conversational AI enabled. Replace `PROJECT_NAME` with its name.
+
+```sh
+agora init my-app --recipe agora-restaurant-ordering-demo --project "PROJECT_NAME"
+cd my-app
+pnpm install --frozen-lockfile
+```
+
+Keep the CLI-generated `.env.local`. Set the public HTTPS `RESTAURANT_TOOL_ORIGIN` and server-side `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET` for voice tools and live UI updates. Keep the three configured `RESTAURANT_*_VOICE_ID` values in the template. Ask for a table before dining in, or request a delivery quote to Copley Square. Routes, reservations and payments are simulated. Run `pnpm run dev` and open http://localhost:3000.
+
+For an embedded preview, append `?embed=true` and delegate microphone access with `allow="microphone"` on an HTTPS iframe. Start voice explicitly. End the session before leaving. If microphone permissions or storage are blocked, open the demo in a new tab.

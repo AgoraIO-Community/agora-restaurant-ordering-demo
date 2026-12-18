@@ -1370,3 +1370,8 @@ html.agent-ui-root .takeout-shell .demo-workspace-ready {
   .takeout-specials .takeout-photo { width: 60px; height: 64px; }
   .takeout-options label { padding-inline: 6px; font-size: 12px; }
 }
+
+html[data-recipe-embed] [data-recipe-build],
+html[data-recipe-embed] .demo-header-actions a[href^="https://recipes.agora.io/recipes/"] {
+  display: none;
+}
