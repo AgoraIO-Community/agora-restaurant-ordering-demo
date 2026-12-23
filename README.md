@@ -100,7 +100,7 @@ Each session ends automatically after 10 minutes; choose Start again to continue
 
 1. Click the button to clone this repository into your Git account and import it into Vercel.
 2. Select **Next.js** and Node.js 24.
-3. Add `NEXT_PUBLIC_AGORA_APP_ID` and `NEXT_AGORA_APP_CERTIFICATE` under **Environment Variables**, then deploy.
+3. Add `NEXT_PUBLIC_AGORA_APP_ID` and `NEXT_AGORA_APP_CERTIFICATE` under **Environment Variables**. Also configure the server RTM credentials, public restaurant tool origin, all three restaurant voice IDs and Redis connection described above before deploying.
 
 The maintained Community demo uses GitHub Actions for production deployment after verification. README/documentation-only updates do not deploy; application, asset, dependency and build configuration changes on `main` do. See [maintainer deployment setup](https://github.com/AgoraIO-Community/agora-restaurant-ordering-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions) for credentials, path filters and manual deployment. The production workflow runs only in the Community repository.
 
@@ -182,3 +182,17 @@ Each call uses its own agent UID for RTC and RTM. When a voice edit conflicts wi
 Simulated payment approval and order creation are one atomic server operation. Retries return the same order; re-quoting a completed session is rejected. Browser action instructions reach the agent but are excluded from customer captions using per-call context IDs. Older Redis sessions require a restart after upgrading to schema v2.
 
 `pnpm run doctor` checks the callback origin, RTM credentials and all three profile voice IDs, in addition to Agora App ID/certificate. Environment variables override `.env.local`; values are never printed. For separate frontend/backend or proxy hosting set `RESTAURANT_BROWSER_ORIGIN` explicitly. Direct standalone hosting supports the browser Host even when the server binds to `0.0.0.0`. Forwarded headers are not trusted as authorization.
+
+## Start with Agora CLI
+
+With Node.js 24, pnpm 9.15.9 and the authenticated Agora CLI, choose an existing project with RTC, Signaling and Conversational AI enabled. Replace `PROJECT_NAME` with its name.
+
+```sh
+agora init my-app --recipe agora-restaurant-ordering-demo --project "PROJECT_NAME"
+cd my-app
+pnpm install --frozen-lockfile
+```
+
+Keep the CLI-generated `.env.local`. Set the public HTTPS `RESTAURANT_TOOL_ORIGIN` and server-side `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET` for voice tools and live UI updates. Keep the three configured `RESTAURANT_*_VOICE_ID` values in the template. Ask for a table before dining in, or request a delivery quote to Copley Square. Routes, reservations and payments are simulated. Run `pnpm run dev` and open http://localhost:3000.
+
+For an embedded preview, append `?embed=true` and delegate microphone access with `allow="microphone"` on an HTTPS iframe. Start voice explicitly. End the session before leaving. If microphone permissions or storage are blocked, open the demo in a new tab.
