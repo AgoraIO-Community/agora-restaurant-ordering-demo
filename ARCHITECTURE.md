@@ -28,6 +28,8 @@ The order number is the terminal view. Brief agent confirmation finishes before 
 
 The session stores the previous cart and one pending voice edit outside the browser snapshot. On a stale revision, `resolveCartChange` retries the saved lines against the current cart under the same compare-and-set operation. Independent item changes merge. Conflicting changes to one item or an unknown base require clarification. Recording a conflict invalidates the quote and advances the RTM revision. Browser snapshots expose only `cartChangePending` for the edit. Quote creation and payment are blocked inside the session transaction until retry or discard. Both paths require a fresh quote.
 
+`updateCart` keeps full-cart replacement semantics at a matching revision. Voice calls can set `preserveUnrelated` for a targeted add or line change, which replaces the requested item IDs and retains current lines with other item IDs. Explicit removals continue to send the complete desired cart. `quoteOrder` returns numeric cents for the server quote and matching `formattedTotals` strings for the assistant to read verbatim.
+
 Session keys and serialized records use schema version 2. Older sessions return an expired-session response and require a restart; rolling old/new builds do not mutate one another’s records. This intentionally avoids partially migrating live calls.
 
 For browser mutation authorization, an explicit RESTAURANT_BROWSER_ORIGIN is canonical. Otherwise direct access compares the request protocol plus Host (including standalone HOSTNAME=0.0.0.0) and allows the configured public tool origin. Arbitrary forwarded headers never authorize an origin. Split frontend/backend hosting must configure the public browser origin.

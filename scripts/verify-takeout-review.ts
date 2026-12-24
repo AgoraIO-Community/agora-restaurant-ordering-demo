@@ -78,6 +78,39 @@ async function verifyCartRecovery(keys: string[]) {
   assert.deepEqual(separate.cart[1].modifiers.cheese, ['cheddar']);
 }
 
+async function verifyCartPreservationAndQuoteArithmetic(keys: string[]) {
+  const { toolToken } = await createRestaurantSession('north-pier');
+  keys.push('restaurant:v2:session:' + toolToken.slice(0, 32));
+  const voice = async (tool: string, args: Record<string, unknown>) => {
+    const response = await toolsRoute(new Request('http://localhost/api/restaurant/tools', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + toolToken },
+      body: JSON.stringify({ tool, args }),
+    }));
+    return response.json();
+  };
+  const pepperoni = { itemId: 'pepperoni', size: 'large', quantity: 1 };
+  const soda = { itemId: 'soda', size: 'regular', quantity: 1 };
+
+  const first = await voice('updateCart', { revision: 0, items: [pepperoni] });
+  const targeted = await voice('updateCart', {
+    revision: first.revision, items: [soda], preserveUnrelated: true,
+  });
+  assert.deepEqual(targeted.cart.map((item: { itemId: string }) => item.itemId), ['pepperoni', 'soda']);
+
+  const quoted = await voice('quoteOrder', { fulfillment: 'pickup' });
+  assert.deepEqual(quoted.quote.items.map((item: { itemId: string }) => item.itemId), ['pepperoni', 'soda']);
+  assert.equal(quoted.quote.subtotalCents, 2300);
+  assert.equal(quoted.quote.taxCents, 161);
+  assert.equal(quoted.quote.totalCents, 2461);
+  assert.deepEqual(quoted.formattedTotals, {
+    subtotal: '$23.00', tax: '$1.61', deliveryFee: '$0.00', total: '$24.61',
+  });
+
+  const replaced = await voice('updateCart', { revision: quoted.revision, items: [soda] });
+  assert.deepEqual(replaced.cart.map((item: { itemId: string }) => item.itemId), ['soda']);
+  assert.equal((await voice('getMenu', {})).quote, undefined, 'Cart edits invalidate the quote.');
+}
+
 async function verifyPendingCheckout(keys: string[], action: 'retry' | 'discard') {
   const { toolToken, readToken } = await createRestaurantSession('stack-burger');
   keys.push('restaurant:v2:session:' + toolToken.slice(0, 32));
@@ -160,6 +193,7 @@ async function main() {
   try {
     await verifyPendingCheckout(keys, 'retry');
     await verifyPendingCheckout(keys, 'discard');
+    await verifyCartPreservationAndQuoteArithmetic(keys);
     await verifyCartRecovery(keys);
     const s = await add();
     const initial=(await sessionForToken(s.readToken,'read'))!.data;

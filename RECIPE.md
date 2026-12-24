@@ -22,6 +22,8 @@ Ask for today's special, open an item and customize it by voice or click. Review
 
 `getMenu`, `showMenuView`, `updateCart`, `quoteOrder` and `placeOrder` execute server logic and return structured results to the model. RTM notifies the browser after committed changes; initial/reconnect/explicit recovery fetches are allowed, no interval polling. Browser selections send server-generated context through the SDK, so the model can read current state.
 
+`updateCart` replaces the complete cart by default. A targeted voice add or line change can set `preserveUnrelated: true` to retain current lines with different item IDs. The assistant reads the exact `formattedTotals` values from `quoteOrder` and does not recompute subtotal, tax or total from conversation text.
+
 ## 6. Customize adapters
 
 `lib/restaurant/catalog.ts` owns profiles, prices, modifiers and seven-day specials. Its server-local date resolver supplies prompt context and pricing. `lib/restaurant/business.ts` validates selections, quotes, payment and order replay. `POST /api/demo-payments` is the replaceable payment adapter boundary; browser-provided prices or paid flags never authorize orders. The local stub records payment and order in the same transaction, so a voice re-quote cannot orphan a payment. This atomic local operation is specific to the simulation; a real external provider requires a verified payment reconciliation workflow. A real provider replacement must verify provider state server-side instead of preserving the stub's automatic approval.
@@ -36,7 +38,7 @@ Run `pnpm run verify`. New `verify:takeout` covers all profiles, modifiers, dail
 
 ## Setup and rollout checks
 
-Check concurrent calls with distinct `agent_uid` values. A browser action should reach only that call. On `cart_changed`, use `resolveCartChange` with the saved edit ID and latest revision. If the edits overlap, ask the caller before discarding the saved change. Submit identical items on one line with the requested quantity. A pending voice edit pauses checkout. After retry or discard, call `quoteOrder` again and confirm the new total before payment.
+Check concurrent calls with distinct `agent_uid` values. A browser action should reach only that call. On `cart_changed`, use `resolveCartChange` with the saved edit ID and latest revision. If the edits overlap, ask the caller before discarding the saved change. Submit identical items on one line with the requested quantity. A pending voice edit pauses checkout. After retry or discard, call `quoteOrder` again and confirm the new total before payment. For a targeted add or line change, preserve unrelated cart lines and read `formattedTotals` from the fresh quote.
 
 Run doctor with the effective environment; shell settings override `.env.local`. It checks all three profile voices, HTTPS tool origin and RTM credentials before startup. Set RESTAURANT_BROWSER_ORIGIN for split hosting/proxies; HTTP localhost is allowed only for local browser testing. Old Redis schema sessions expire on upgrade and users start again.
 

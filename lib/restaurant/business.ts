@@ -48,6 +48,10 @@ const deliveryRadiusMiles = 3;
 
 type Args = Record<string, unknown>;
 
+function formatCents(cents: number) {
+  return '$' + (cents / 100).toFixed(2);
+}
+
 function text(value: unknown, field: string) {
   if (typeof value !== 'string' || !value.trim() || value.length > 150) {
     throw new RestaurantProblem('invalid_input', 'Provide a valid ' + field + '.');
@@ -188,7 +192,18 @@ async function quoteOrder(state: RestaurantState, args: Args) {
     specialsVersion: specials.specialsVersion, revision: state.revision, expiresAt: Math.min(now + quoteLifetime, specials.validUntil), ...(route ? { route } : {}),
   };
   state.view = { kind: 'quote' };
-  return { quote: state.quote, revision: state.revision, currency: restaurant.currency, timeZone: restaurant.timeZone };
+  return {
+    quote: state.quote,
+    revision: state.revision,
+    currency: restaurant.currency,
+    timeZone: restaurant.timeZone,
+    formattedTotals: {
+      subtotal: formatCents(subtotalCents),
+      tax: formatCents(taxCents),
+      deliveryFee: formatCents(deliveryFeeCents),
+      total: formatCents(state.quote.totalCents),
+    },
+  };
 }
 
 function hasTable(state: RestaurantState, slot: TableOption) {
@@ -407,7 +422,14 @@ function updateCart(state: RestaurantState, edits: CartEdits, tool: string, args
   if (!Array.isArray(items) || items.length > 12) {
     throw new RestaurantProblem('invalid_input', 'Provide up to 12 cart lines.');
   }
-  const cart = items.map(item => cartLine(item, state.restaurantId));
+  const requestedCart = items.map(item => cartLine(item, state.restaurantId));
+  const cart = args.preserveUnrelated === true
+    ? [
+      ...state.cart.filter(line => !requestedCart.some(item => item.itemId === line.itemId)),
+      ...requestedCart,
+    ]
+    : requestedCart;
+  if (cart.length > 12) throw new RestaurantProblem('invalid_input', 'Provide up to 12 cart lines.');
   if (scope === 'tool' && tool === 'updateCart') checkVoiceQuantities(cart, state.cart);
   if (state.revision !== revision) {
     if (scope === 'read') {
