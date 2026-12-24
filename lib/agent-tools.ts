@@ -13,9 +13,10 @@ type ToolDefinition = [name: string, description: string, properties: Record<str
 const definitions: ToolDefinition[] = [
   ['getMenu', 'Get item IDs, sizes, toppings, prices, inventory, hours and the current cart revision.', {}],
   ['showMenuView', 'Show categories, items, item details, cart, quote, or browser payment. Viewing never adds an item or confirms payment.', {revision:integer,kind:{type:'string',enum:['categories','items','item_detail','cart','quote','payment','order']},categoryId:string,itemId:string}, ['kind','revision']],
-  ['updateCart', 'Replace the entire cart with its latest intended lines. Use the latest revision from getMenu or updateCart. For menu modifier groups, use option IDs in arrays, for example modifiers: {protein: [chicken], rice: [white-rice], beans: [black-beans]}. A single option string is also accepted and normalized.', {
+  ['updateCart', 'Replace the entire cart with its latest intended lines. Use the latest revision from getMenu or updateCart. When adding or changing one line while keeping the other lines, set preserveUnrelated to true. For an explicit removal or full replacement, leave preserveUnrelated false and send the complete desired cart. For menu modifier groups, use option IDs in arrays, for example modifiers: {protein: [chicken], rice: [white-rice], beans: [black-beans]}. A single option string is also accepted and normalized.', {
     revision: { ...integer, minimum: 0, description: 'Copy the latest revision exactly, including 0.' },
     items: { type: 'array', items: item, description: 'One line per distinct size and customization. Use quantity for multiples. Omit removed items.' },
+    preserveUnrelated: { type: 'boolean', description: 'Keep current lines with different item IDs when this is a targeted add or change.' },
   }, ['revision', 'items']],
   ['resolveCartChange', 'Resolve a saved voice edit after cart_changed. Copy id and revision from recovery or getMenu.pendingChange. Retry uses the original items. Discard only after the caller explicitly cancels or replaces that edit.', {
     id: string, revision: integer, action: { type: 'string', enum: ['retry', 'discard'] },

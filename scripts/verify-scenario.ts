@@ -10,6 +10,10 @@ for (const key of ['role', 'workflow', 'guardrails', 'greeting'] as const) asser
 assert.match(getScenarioPrompt(), /# Goal and conversation flow/);
 assert.match(getScenarioPrompt(), /# First-version boundary/);
 assert.match(getScenarioPrompt(), /No business data lookup/);
+const toolsPrompt = getScenarioPrompt(undefined, true, 'north-pier');
+assert.match(toolsPrompt, /preserveUnrelated/);
+assert.match(toolsPrompt, /formattedTotals/);
+assert.match(toolsPrompt, /Never calculate subtotal, tax or total yourself/);
 assert.doesNotMatch(getScenarioPrompt(), /AG-100[123]|patient-alex|AST-R3001|travelerKey|participantId/);
 console.log('Scenario conversation contract passed: ' + config.id);
 const menuTranscript = "Here's our menu:1. **Garden Pizza**- Medium: $16.00- Large: $20.002. **Garlic Knots**- Regular: $6.00Please let me know.";
