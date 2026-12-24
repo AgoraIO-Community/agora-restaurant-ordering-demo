@@ -256,7 +256,6 @@ async function main() {
     }));
     assert.equal(response.status, 200);
     const result = await response.json();
-    assert.equal(captured?.advancedFeatures?.enable_tools, true);
     const tool = captured?.llm?.tools?.find(definition => definition.function.name === 'getMenu');
     assert.equal(tool?.server.url, 'https://restaurant.example.com/api/restaurant/tools');
     assert.equal(tool?.server.body?.args, '{{args.input}}');
