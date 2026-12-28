@@ -1,5 +1,6 @@
 'use client';
 
+import { observeRecipePreview } from '@/lib/recipe-embed';
 import { type ReactNode } from 'react';
 import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
@@ -377,7 +378,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
     </div>
   );
   return (
-    <div className="demo-shell takeout-shell" data-restaurant={restaurantId}>
+    <div ref={active ? undefined : observeRecipePreview} className="demo-shell takeout-shell" data-restaurant={restaurantId}>
       <Dialog>
         <ScenarioIdentity
           scenario={scenario}
