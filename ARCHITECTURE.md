@@ -2,6 +2,10 @@
 
 The existing Next.js/Agora RTC+RTM lifecycle is retained. `invite-agent` validates the profile and RTM configuration, creates separate tool/read capabilities, injects server-resolved date/specials and selects a configured MiniMax voice. Tool credentials stay server-side. Hosted sessions use Redis compare-and-set; local memory is a single-process development adapter.
 
+## Feedback
+
+The ordering screen uses the header feedback drawer on direct visits. In embed mode, the shared CSS hides the header and the generic pre-call request link. `LandingPage` renders `PostCallFeedback` after a call without a completed order. A completed order retains its confirmation screen.
+
 ## State authority
 
 Catalog, cart, quote, payment and confirmed order are server-authoritative. Voice tools and authenticated browser commands use shared handlers. Mutations require session authorization; browser routes require the configured browser Origin. Quote prices are calculated from catalog/modifiers/current special and expire at three minutes or local midnight, whichever comes first.

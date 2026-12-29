@@ -26,7 +26,7 @@ Order by voice or click at three fictional restaurants: North Pier Pizza, Stack 
 - Choose a dining option and revise the order during the conversation.
 - Review a server quote, tap Pay (simulated), and finish at the order number. No card information or payment provider is needed.
 - Receive RTM-driven state updates without interval polling; reconnect and explicit retry recover state.
-- **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
+- **Feedback:** after a call, tell us how it went and what you want to build. Open the demo directly and choose **Feedback** in the header to send a suggestion before a call. The embedded preview hides the header. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
 
