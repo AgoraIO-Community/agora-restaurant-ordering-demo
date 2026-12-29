@@ -4,6 +4,8 @@
 
 Three fictional restaurant experiences: pizza, burger counter and fast-casual Mexican. Each has a catalog, modifiers, configured voice and daily special. Agent tools and browser controls share server state. The demo ends at a confirmed order number.
 
+Open the demo directly to suggest a use case from **Feedback** in the header. The embedded preview hides the header. If you end a call before completing an order, you can still rate the call in either view.
+
 ## 2. Prerequisites and configuration
 
 Use Node.js 24 and pnpm 9.15.9. Copy `env.local.example` to `.env.local`; configure Agora App ID/certificate, RTM Customer ID/Secret. The example provides three public MiniMax voice IDs: Friendly Guy for North Pier Pizza, Upbeat Woman for Stack Burger and Calm Woman for Mesa Bowl. You can replace these with other supported voices. These selections are based on the [MiniMax catalog](https://platform.minimax.io/docs/faq/system-voice-id) and have not yet been tested in live demo calls. Set `RESTAURANT_TOOL_ORIGIN` to the public HTTPS app origin (ngrok locally). Use Redis for Vercel/multiple instances; one local process can use memory, lost on restart. No payment provider account is needed.

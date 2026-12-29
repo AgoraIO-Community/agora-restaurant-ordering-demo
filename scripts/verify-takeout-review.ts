@@ -193,7 +193,14 @@ async function main() {
   try {
     await verifyPendingCheckout(keys, 'retry');
     await verifyPendingCheckout(keys, 'discard');
-    await verifyCartPreservationAndQuoteArithmetic(keys);
+    // The expected $23 subtotal includes North Pier's Thursday $1.50 soda discount.
+    const realNow = Date.now;
+    try {
+      Date.now = () => Date.parse('2026-12-10T17:00:00Z');
+      await verifyCartPreservationAndQuoteArithmetic(keys);
+    } finally {
+      Date.now = realNow;
+    }
     await verifyCartRecovery(keys);
     const s = await add();
     const initial=(await sessionForToken(s.readToken,'read'))!.data;
@@ -226,7 +233,6 @@ async function main() {
     const ed=(await sessionForToken(edited.readToken,'read'))!.data;
     assert.equal(ed.payments.length,ed.orders.length);
     // Day rollover while the active session is valid must not repeat payment.
-    const realNow=Date.now;
     try {
       Date.now=()=>Date.parse('2026-12-11T04:59:00Z');
       const midnight=await add();const mq=await quote(midnight);
